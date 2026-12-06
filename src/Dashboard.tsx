@@ -1,13 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { logout } from './auth'
 
 const NOTES_KEY = 'my-dashboard-notes'
 const LINKS_KEY = 'my-dashboard-links'
-
-interface DashboardProps {
-  onLogout: () => void
-}
 
 interface LinkItem {
   label: string
@@ -31,7 +26,7 @@ function loadLinks(): LinkItem[] {
   }
 }
 
-export function Dashboard({ onLogout }: DashboardProps) {
+export function Dashboard() {
   const [now, setNow] = useState(() => new Date())
   const [notes, setNotes] = useState(() => localStorage.getItem(NOTES_KEY) ?? '')
   const [links, setLinks] = useState<LinkItem[]>(loadLinks)
@@ -57,21 +52,15 @@ export function Dashboard({ onLogout }: DashboardProps) {
   })
   const timeLabel = now.toLocaleTimeString('it-IT')
 
-  function handleLogout() {
-    logout()
-    onLogout()
-  }
-
   return (
     <div className="dashboard">
       <header className="topbar">
         <div>
-          <h1>My Dashboard</h1>
+          <h1>Panoramica</h1>
           <p className="date">{dateLabel}</p>
         </div>
         <div className="topbar-right">
           <span className="clock">{timeLabel}</span>
-          <button onClick={handleLogout}>Esci</button>
         </div>
       </header>
 
