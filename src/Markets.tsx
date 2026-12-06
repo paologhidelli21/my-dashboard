@@ -2,56 +2,114 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
 const MARKETS_KEY = 'my-dashboard-markets'
+const REFRESH_MS = 60_000
 
-export interface MarketItem {
+export interface WatchItem {
   name: string
-  price: number
-  change: number
+  symbol: string
 }
 
-const DEFAULT_MARKETS: MarketItem[] = [
-  { name: 'Bitcoin', price: 97450, change: 2.41 },
-  { name: 'Ethereum', price: 3412, change: 1.87 },
-  { name: 'Oro (XAU)', price: 2650, change: 0.32 },
-  { name: 'S&P 500', price: 5920, change: -0.45 },
-  { name: 'EUR/USD', price: 1.085, change: -0.21 },
+const DEFAULT_WATCHLIST: WatchItem[] = [
+  { name: 'Bitcoin', symbol: 'BTC-USD' },
+  { name: 'Ethereum', symbol: 'ETH-USD' },
+  { name: 'Apple', symbol: 'AAPL' },
+  { name: 'Amazon', symbol: 'AMZN' },
+  { name: 'Tesla', symbol: 'TSLA' },
+  { name: 'NVIDIA', symbol: 'NVDA' },
+  { name: 'S&P 500 (ETF)', symbol: 'SPY' },
+  { name: 'Nasdaq 100 (ETF)', symbol: 'QQQ' },
+  { name: 'Oro (GLD)', symbol: 'GLD' },
+  { name: 'Petrolio WTI', symbol: 'CL=F' },
+  { name: 'EUR/USD', symbol: 'EURUSD=X' },
 ]
 
-function loadMarkets(): MarketItem[] {
+interface Quote {
+  price: number
+  changePercent: number
+  currency: string
+}
+
+function loadWatchlist(): WatchItem[] {
   const raw = localStorage.getItem(MARKETS_KEY)
-  if (!raw) return DEFAULT_MARKETS
+  if (!raw) return DEFAULT_WATCHLIST
   try {
-    const parsed = JSON.parse(raw) as MarketItem[]
-    return Array.isArray(parsed) ? parsed : DEFAULT_MARKETS
+    const parsed = JSON.parse(raw) as WatchItem[]
+    if (!Array.isArray(parsed)) return DEFAULT_WATCHLIST
+    const valid = parsed.filter(
+      (item) => typeof item?.name === 'string' && typeof item?.symbol === 'string',
+    )
+    return valid.length > 0 ? valid : DEFAULT_WATCHLIST
   } catch {
-    return DEFAULT_MARKETS
+    return DEFAULT_WATCHLIST
   }
 }
 
-const priceFormat = new Intl.NumberFormat('it-IT', {
-  style: 'currency',
-  currency: 'EUR',
-})
+function formatPrice(price: number, currency: string): string {
+  const decimals = price < 10 ? 4 : 2
+  const formatted = new Intl.NumberFormat('it-IT', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(price)
+  if (currency === 'USD') return `$ ${formatted}`
+  if (currency === 'EUR') return `€ ${formatted}`
+  if (currency === 'GBp') return `£ ${(price / 100).toFixed(2)}`
+  return currency ? `${formatted} ${currency}` : formatted
+}
 
 export function Markets() {
-  const [items, setItems] = useState<MarketItem[]>(loadMarkets)
+  const [items, setItems] = useState<WatchItem[]>(loadWatchlist)
+  const [quotes, setQuotes] = useState<Record<string, Quote>>({})
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [refreshTick, setRefreshTick] = useState(0)
   const [name, setName] = useState('')
-  const [price, setPrice] = useState('')
-  const [change, setChange] = useState('')
+  const [symbol, setSymbol] = useState('')
+
+  const symbolsParam = items.map((item) => item.symbol).join(',')
 
   useEffect(() => {
     localStorage.setItem(MARKETS_KEY, JSON.stringify(items))
   }, [items])
 
+  useEffect(() => {
+    if (!symbolsParam) {
+      setStatus('ready')
+      return
+    }
+    let cancelled = false
+
+    async function loadQuotes() {
+      try {
+        const res = await fetch(`/api/markets/quotes?symbols=${encodeURIComponent(symbolsParam)}`)
+        if (!res.ok) throw new Error('request failed')
+        const body = (await res.json()) as { quotes?: Record<string, Quote> }
+        if (cancelled) return
+        setQuotes(body.quotes ?? {})
+        setStatus('ready')
+      } catch {
+        if (!cancelled) setStatus('error')
+      }
+    }
+
+    setStatus((current) => (current === 'ready' ? 'ready' : 'loading'))
+    loadQuotes()
+    const timer = setInterval(loadQuotes, REFRESH_MS)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [symbolsParam, refreshTick])
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const parsedPrice = Number(price.replace(',', '.'))
-    const parsedChange = Number(change.replace(',', '.'))
-    if (!name.trim() || Number.isNaN(parsedPrice) || Number.isNaN(parsedChange)) return
-    setItems([...items, { name: name.trim(), price: parsedPrice, change: parsedChange }])
+    const cleanSymbol = symbol.trim().toUpperCase()
+    if (!name.trim() || !cleanSymbol) return
+    if (items.some((item) => item.symbol === cleanSymbol)) {
+      setSymbol('')
+      return
+    }
+    setItems([...items, { name: name.trim(), symbol: cleanSymbol }])
     setName('')
-    setPrice('')
-    setChange('')
+    setSymbol('')
   }
 
   return (
@@ -59,14 +117,26 @@ export function Markets() {
       <header className="topbar">
         <div>
           <h1>Mercati</h1>
-          <p className="date">La tua watchlist personale</p>
+          <p className="date">La tua watchlist — prezzi live</p>
+        </div>
+        <div className="topbar-right">
+          <button onClick={() => setRefreshTick((tick) => tick + 1)}>
+            Aggiorna
+          </button>
         </div>
       </header>
 
       <section className="grid">
         <article className="card">
           <h2>Watchlist</h2>
-          <p className="demo-note">Dati dimostrativi — il collegamento a prezzi live arriverà in una prossima versione.</p>
+          <p className="demo-note">
+            Titoli popolari su eToro — prezzi da Yahoo Finance, aggiornati ogni minuto.
+          </p>
+          {status === 'error' && (
+            <p className="error" role="alert">
+              Impossibile caricare i prezzi live. Riprova con "Aggiorna".
+            </p>
+          )}
           <table className="market-table">
             <thead>
               <tr>
@@ -77,48 +147,49 @@ export function Markets() {
               </tr>
             </thead>
             <tbody>
-              {items.map((item, index) => (
-                <tr key={`${item.name}-${index}`}>
-                  <td>{item.name}</td>
-                  <td className="num">{priceFormat.format(item.price)}</td>
-                  <td className={`num ${item.change >= 0 ? 'change-up' : 'change-down'}`}>
-                    {item.change >= 0 ? '▲' : '▼'} {Math.abs(item.change).toFixed(2)}%
-                  </td>
-                  <td className="num">
-                    <button
-                      className="link-remove"
-                      aria-label={`Rimuovi ${item.name}`}
-                      onClick={() => setItems(items.filter((_, i) => i !== index))}
-                    >
-                      ×
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {items.map((item, index) => {
+                const quote = quotes[item.symbol]
+                return (
+                  <tr key={`${item.symbol}-${index}`}>
+                    <td>
+                      {item.name} <span className="symbol">{item.symbol}</span>
+                    </td>
+                    <td className="num">
+                      {quote ? formatPrice(quote.price, quote.currency) : status === 'error' ? '—' : '…'}
+                    </td>
+                    <td className={`num ${quote && quote.changePercent >= 0 ? 'change-up' : 'change-down'}`}>
+                      {quote
+                        ? `${quote.changePercent >= 0 ? '▲' : '▼'} ${Math.abs(quote.changePercent).toFixed(2)}%`
+                        : '—'}
+                    </td>
+                    <td className="num">
+                      <button
+                        className="link-remove"
+                        aria-label={`Rimuovi ${item.name}`}
+                        onClick={() => setItems(items.filter((_, i) => i !== index))}
+                      >
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
           <form className="add-link" onSubmit={handleSubmit}>
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Nome (es. Nasdaq)"
+              placeholder="Nome (es. Microsoft)"
               aria-label="Nome dello strumento"
             />
             <input
-              value={price}
-              onChange={(event) => setPrice(event.target.value)}
-              placeholder="Prezzo"
-              aria-label="Prezzo"
-              inputMode="decimal"
+              value={symbol}
+              onChange={(event) => setSymbol(event.target.value)}
+              placeholder="Simbolo (es. MSFT)"
+              aria-label="Simbolo Yahoo Finance"
             />
-            <input
-              value={change}
-              onChange={(event) => setChange(event.target.value)}
-              placeholder="Var. %"
-              aria-label="Variazione percentuale"
-              inputMode="decimal"
-            />
-            <button type="submit" disabled={!name.trim() || price === '' || change === ''}>
+            <button type="submit" disabled={!name.trim() || !symbol.trim()}>
               Aggiungi
             </button>
           </form>

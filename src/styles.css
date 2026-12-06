@@ -371,3 +371,9 @@ textarea:focus {
   font-size: 0.85rem;
   margin: 0 0 0.75rem;
 }
+
+.symbol {
+  color: #9aa3b5;
+  font-size: 0.8rem;
+  margin-left: 0.3rem;
+}

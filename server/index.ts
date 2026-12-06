@@ -138,6 +138,92 @@ app.get('/api/protected', requireAuth, (_req: Request, res: Response) => {
   res.json({ message: 'Dati riservati accessibili solo con sessione valida' })
 })
 
+interface Quote {
+  price: number
+  changePercent: number
+  currency: string
+}
+
+interface YahooChartResponse {
+  chart?: {
+    result?: Array<{
+      meta?: {
+        regularMarketPrice?: number
+        chartPreviousClose?: number
+        previousClose?: number
+        currency?: string
+      }
+    }>
+  }
+}
+
+const SYMBOL_PATTERN = /^[A-Z0-9.\-=^]{1,12}$/
+const QUOTE_TTL_MS = 60_000
+const MAX_SYMBOLS = 30
+
+const quoteCache = new Map<string, { expiresAt: number; quote: Quote }>()
+
+app.get('/api/markets/quotes', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const symbolsParam = req.query.symbols
+    if (typeof symbolsParam !== 'string') {
+      res.status(400).json({ error: 'bad_request' })
+      return
+    }
+    const symbols = Array.from(
+      new Set(
+        symbolsParam
+          .split(',')
+          .map((symbol) => symbol.trim().toUpperCase())
+          .filter((symbol) => SYMBOL_PATTERN.test(symbol)),
+      ),
+    ).slice(0, MAX_SYMBOLS)
+
+    if (symbols.length === 0) {
+      res.status(400).json({ error: 'bad_request' })
+      return
+    }
+
+    const now = Date.now()
+    const quotes: Record<string, Quote> = {}
+
+    await Promise.all(
+      symbols.map(async (symbol) => {
+        const cached = quoteCache.get(symbol)
+        if (cached && cached.expiresAt > now) {
+          quotes[symbol] = cached.quote
+          return
+        }
+        try {
+          const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`
+          const response = await fetch(url, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36' },
+          })
+          if (!response.ok) return
+          const body = (await response.json()) as YahooChartResponse
+          const meta = body.chart?.result?.[0]?.meta
+          const price = meta?.regularMarketPrice
+          const previousClose = meta?.chartPreviousClose ?? meta?.previousClose
+          if (typeof price !== 'number' || typeof previousClose !== 'number') return
+          const quote: Quote = {
+            price,
+            changePercent: previousClose !== 0 ? ((price - previousClose) / previousClose) * 100 : 0,
+            currency: meta?.currency ?? '',
+          }
+          quoteCache.set(symbol, { expiresAt: now + QUOTE_TTL_MS, quote })
+          quotes[symbol] = quote
+        } catch {
+          // simbolo non disponibile: semplicemente assente dalla risposta
+        }
+      }),
+    )
+
+    res.json({ quotes })
+  } catch {
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
 app.use(express.static(distDir))
 
 app.use((req: Request, res: Response) => {
