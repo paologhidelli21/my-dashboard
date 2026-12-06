@@ -66,6 +66,13 @@ con `PORT`).
 - Le route API riservate usano il middleware `requireAuth`
   (vedi `GET /api/protected` come esempio).
 
+## Dati di mercato
+
+La sezione **Mercati** mostra prezzi live richiesti dal server a Yahoo Finance
+(route protetta `GET /api/markets/quotes`, cache di 60 secondi) per una
+watchlist di **azioni** popolari su eToro, che non offre un'API pubblica. Le
+quotazioni possono essere leggermente ritardate rispetto al tempo reale.
+
 ## Nota sulla sicurezza
 
 - L'autenticazione è ora lato server: le route API protette sono realmente
