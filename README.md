@@ -69,10 +69,9 @@ con `PORT`).
 ## Dati di mercato
 
 La sezione **Mercati** mostra prezzi live richiesti dal server a Yahoo Finance
-(route protetta `GET /api/markets/quotes`, cache di 60 secondi). Copre azioni,
-ETF, criptovalute, materie prime e valute — gli stessi strumenti popolari
-presenti su eToro, che non offre un'API pubblica. Le quotazioni possono essere
-leggermente ritardate rispetto al tempo reale.
+(route protetta `GET /api/markets/quotes`, cache di 60 secondi) per una
+watchlist di **azioni** popolari su eToro, che non offre un'API pubblica. Le
+quotazioni possono essere leggermente ritardate rispetto al tempo reale.
 
 ## Nota sulla sicurezza
 

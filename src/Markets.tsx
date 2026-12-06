@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
-const MARKETS_KEY = 'my-dashboard-markets'
+const MARKETS_KEY = 'my-dashboard-markets-v2'
 const REFRESH_MS = 60_000
 
 export interface WatchItem {
@@ -10,17 +10,13 @@ export interface WatchItem {
 }
 
 const DEFAULT_WATCHLIST: WatchItem[] = [
-  { name: 'Bitcoin', symbol: 'BTC-USD' },
-  { name: 'Ethereum', symbol: 'ETH-USD' },
   { name: 'Apple', symbol: 'AAPL' },
+  { name: 'Microsoft', symbol: 'MSFT' },
   { name: 'Amazon', symbol: 'AMZN' },
-  { name: 'Tesla', symbol: 'TSLA' },
+  { name: 'Alphabet', symbol: 'GOOGL' },
+  { name: 'Meta', symbol: 'META' },
   { name: 'NVIDIA', symbol: 'NVDA' },
-  { name: 'S&P 500 (ETF)', symbol: 'SPY' },
-  { name: 'Nasdaq 100 (ETF)', symbol: 'QQQ' },
-  { name: 'Oro (GLD)', symbol: 'GLD' },
-  { name: 'Petrolio WTI', symbol: 'CL=F' },
-  { name: 'EUR/USD', symbol: 'EURUSD=X' },
+  { name: 'Tesla', symbol: 'TSLA' },
 ]
 
 interface Quote {
@@ -130,7 +126,7 @@ export function Markets() {
         <article className="card">
           <h2>Watchlist</h2>
           <p className="demo-note">
-            Titoli popolari su eToro — prezzi da Yahoo Finance, aggiornati ogni minuto.
+            Titoli azionari popolari su eToro — prezzi da Yahoo Finance, aggiornati ogni minuto.
           </p>
           {status === 'error' && (
             <p className="error" role="alert">
