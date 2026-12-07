@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import Markdown from 'react-markdown'
 
 const MARKETS_KEY = 'my-dashboard-markets-v2'
 const REFRESH_MS = 60_000
@@ -24,6 +25,12 @@ interface Quote {
   changePercent: number
   currency: string
 }
+
+type AnalysisState =
+  | { status: 'loading' }
+  | { status: 'ready'; content: string; model: string; generatedAt: string }
+  | { status: 'unconfigured' }
+  | { status: 'error' }
 
 function loadWatchlist(): WatchItem[] {
   const raw = localStorage.getItem(MARKETS_KEY)
@@ -57,6 +64,7 @@ export function Markets() {
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [refreshTick, setRefreshTick] = useState(0)
+  const [analysis, setAnalysis] = useState<AnalysisState>({ status: 'loading' })
   const [name, setName] = useState('')
   const [symbol, setSymbol] = useState('')
 
@@ -95,6 +103,39 @@ export function Markets() {
     }
   }, [symbolsParam, refreshTick])
 
+  async function loadAnalysis(refresh = false) {
+    setAnalysis({ status: 'loading' })
+    try {
+      const params = new URLSearchParams({ symbols: symbolsParam })
+      if (refresh) params.set('refresh', '1')
+      const res = await fetch(`/api/markets/analysis?${params.toString()}`)
+      if (res.status === 503) {
+        setAnalysis({ status: 'unconfigured' })
+        return
+      }
+      if (!res.ok) throw new Error('request failed')
+      const body = (await res.json()) as {
+        analysis?: string
+        model?: string
+        generatedAt?: string
+      }
+      if (typeof body.analysis !== 'string') throw new Error('invalid response')
+      setAnalysis({
+        status: 'ready',
+        content: body.analysis,
+        model: body.model ?? '',
+        generatedAt: body.generatedAt ?? '',
+      })
+    } catch {
+      setAnalysis({ status: 'error' })
+    }
+  }
+
+  useEffect(() => {
+    loadAnalysis()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const cleanSymbol = symbol.trim().toUpperCase()
@@ -123,6 +164,46 @@ export function Markets() {
       </header>
 
       <section className="grid">
+        <article className="card analysis">
+          <div className="card-head">
+            <h2>Analisi di mercato (AI)</h2>
+            <button
+              onClick={() => loadAnalysis(true)}
+              disabled={analysis.status === 'loading'}
+            >
+              {analysis.status === 'loading' ? 'Generazione…' : 'Rigenera'}
+            </button>
+          </div>
+          {analysis.status === 'loading' && <p className="demo-note">Generazione dell'analisi in corso…</p>}
+          {analysis.status === 'unconfigured' && (
+            <p className="error" role="alert">
+              Analisi AI non configurata: imposta <code>MISTRAL_API_KEY</code> (e opzionalmente{' '}
+              <code>MISTRAL_MODEL</code>) nel file <code>.env</code> del server, poi riavvia.
+            </p>
+          )}
+          {analysis.status === 'error' && (
+            <p className="error" role="alert">
+              Analisi non disponibile in questo momento. Riprova con "Rigenera".
+            </p>
+          )}
+          {analysis.status === 'ready' && (
+            <>
+              <div className="markdown-body">
+                <Markdown>{analysis.content}</Markdown>
+              </div>
+              <p className="generated-at">
+                Generata il{' '}
+                {new Date(analysis.generatedAt).toLocaleString('it-IT')}
+                {analysis.model ? ` con ${analysis.model}` : ''} — cache 6 ore.
+              </p>
+            </>
+          )}
+          <p className="demo-note">
+            Analisi informativa generativa, non consulenza finanziaria personalizzata. Verifica
+            prezzi e dati su fonti ufficiali prima di operare.
+          </p>
+        </article>
+
         <article className="card">
           <h2>Watchlist</h2>
           <p className="demo-note">

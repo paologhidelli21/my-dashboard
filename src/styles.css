@@ -377,3 +377,63 @@ textarea:focus {
   font-size: 0.8rem;
   margin-left: 0.3rem;
 }
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.card-head h2 {
+  margin: 0;
+}
+
+.markdown-body h2 {
+  color: #c6cddd;
+  font-size: 1rem;
+  margin: 1.25rem 0 0.5rem;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.markdown-body h2:first-child {
+  margin-top: 0;
+}
+
+.markdown-body h3 {
+  color: #e6e8ee;
+  font-size: 0.95rem;
+  margin: 1rem 0 0.35rem;
+}
+
+.markdown-body p {
+  margin: 0.4rem 0;
+}
+
+.markdown-body ul {
+  margin: 0.35rem 0;
+  padding-left: 1.2rem;
+}
+
+.markdown-body li {
+  margin: 0.15rem 0;
+}
+
+.markdown-body strong {
+  color: #fff;
+}
+
+.markdown-body code {
+  background: #1a1d27;
+  border-radius: 4px;
+  padding: 0.1rem 0.3rem;
+  font-size: 0.85em;
+}
+
+.generated-at {
+  color: #9aa3b5;
+  font-size: 0.8rem;
+  margin: 0.75rem 0 0.5rem;
+}

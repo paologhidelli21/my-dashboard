@@ -18,6 +18,7 @@ import {
   verifyPassword,
   verifyPasswordFormat,
 } from './auth'
+import { MARKETS_SYSTEM_PROMPT, buildMarketsUserPrompt } from './prompts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const distDir = path.join(__dirname, '..', 'dist')
@@ -157,6 +158,24 @@ interface YahooChartResponse {
   }
 }
 
+interface MistralChatResponse {
+  choices?: Array<{
+    message?: {
+      content?: string
+    }
+  }>
+}
+
+interface AnalysisEntry {
+  content: string
+  model: string
+  generatedAt: number
+  expiresAt: number
+}
+
+const ANALYSIS_TTL_MS = 6 * 60 * 60 * 1000
+let analysisCache: AnalysisEntry | null = null
+
 const SYMBOL_PATTERN = /^[A-Z0-9.\-=^]{1,12}$/
 const QUOTE_TTL_MS = 60_000
 const MAX_SYMBOLS = 30
@@ -219,6 +238,69 @@ app.get('/api/markets/quotes', requireAuth, async (req: Request, res: Response) 
     )
 
     res.json({ quotes })
+  } catch {
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
+app.get('/api/markets/analysis', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const apiKey = process.env.MISTRAL_API_KEY
+    if (!apiKey) {
+      res.status(503).json({ error: 'not_configured' })
+      return
+    }
+    const model = process.env.MISTRAL_MODEL || 'mistral-large-latest'
+    const force = req.query.refresh === '1'
+    const now = Date.now()
+
+    if (!force && analysisCache && analysisCache.expiresAt > now) {
+      res.json({
+        analysis: analysisCache.content,
+        model: analysisCache.model,
+        generatedAt: new Date(analysisCache.generatedAt).toISOString(),
+      })
+      return
+    }
+
+    const symbolsParam = typeof req.query.symbols === 'string' ? req.query.symbols : ''
+    const symbols = symbolsParam
+      .split(',')
+      .map((symbol) => symbol.trim().toUpperCase())
+      .filter((symbol) => SYMBOL_PATTERN.test(symbol))
+      .slice(0, MAX_SYMBOLS)
+    const referenceDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(now)
+
+    const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.3,
+        messages: [
+          { role: 'system', content: MARKETS_SYSTEM_PROMPT },
+          { role: 'user', content: buildMarketsUserPrompt(symbols, referenceDate) },
+        ],
+      }),
+    })
+
+    if (!response.ok) {
+      res.status(502).json({ error: 'upstream_error' })
+      return
+    }
+
+    const body = (await response.json()) as MistralChatResponse
+    const content = body.choices?.[0]?.message?.content
+    if (typeof content !== 'string' || content.trim().length === 0) {
+      res.status(502).json({ error: 'upstream_error' })
+      return
+    }
+
+    analysisCache = { content, model, generatedAt: now, expiresAt: now + ANALYSIS_TTL_MS }
+    res.json({ analysis: content, model, generatedAt: new Date(now).toISOString() })
   } catch {
     res.status(500).json({ error: 'server_error' })
   }
