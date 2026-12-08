@@ -73,6 +73,22 @@ La sezione **Mercati** mostra prezzi live richiesti dal server a Yahoo Finance
 watchlist di **azioni** popolari su eToro, che non offre un'API pubblica. Le
 quotazioni possono essere leggermente ritardate rispetto al tempo reale.
 
+## Analisi AI dei mercati
+
+In cima alla sezione Mercati compare un'analisi generata con l'API Mistral,
+basata sul prompt "resoconto mercati + idee ESG (6-12 mesi)". Configurazione in
+`.env`:
+
+- `MISTRAL_API_KEY` — chiave API da [console.mistral.ai](https://console.mistral.ai)
+- `MISTRAL_MODEL` — modello da usare (default: `mistral-large-latest`)
+
+L'analisi viene generata dal **server** (la chiave non raggiunge mai il
+browser), propone **5-8 titoli** ESG conformi alle esclusioni dure e riceve nel
+prompt i **prezzi live di Yahoo Finance** (la stessa fonte della watchlist):
+il modello è istruito a usare esclusivamente quelle quotazioni e a esprimere
+prezzi, target e stop loss nella **stessa valuta** di ciascun titolo. L'esito
+viene **cachato 6 ore**: usa "Rigenera" per forzare una nuova generazione.
+
 ## Nota sulla sicurezza
 
 - L'autenticazione è ora lato server: le route API protette sono realmente
