@@ -19,6 +19,7 @@ import {
   verifyPasswordFormat,
 } from './auth'
 import { MARKETS_SYSTEM_PROMPT, buildMarketsUserPrompt } from './prompts'
+import type { PromptQuote } from './prompts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const distDir = path.join(__dirname, '..', 'dist')
@@ -182,6 +183,44 @@ const MAX_SYMBOLS = 30
 
 const quoteCache = new Map<string, { expiresAt: number; quote: Quote }>()
 
+async function fetchQuotes(symbols: string[]): Promise<Record<string, Quote>> {
+  const now = Date.now()
+  const quotes: Record<string, Quote> = {}
+
+  await Promise.all(
+    symbols.map(async (symbol) => {
+      const cached = quoteCache.get(symbol)
+      if (cached && cached.expiresAt > now) {
+        quotes[symbol] = cached.quote
+        return
+      }
+      try {
+        const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`
+        const response = await fetch(url, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36' },
+        })
+        if (!response.ok) return
+        const body = (await response.json()) as YahooChartResponse
+        const meta = body.chart?.result?.[0]?.meta
+        const price = meta?.regularMarketPrice
+        const previousClose = meta?.chartPreviousClose ?? meta?.previousClose
+        if (typeof price !== 'number' || typeof previousClose !== 'number') return
+        const quote: Quote = {
+          price,
+          changePercent: previousClose !== 0 ? ((price - previousClose) / previousClose) * 100 : 0,
+          currency: meta?.currency ?? '',
+        }
+        quoteCache.set(symbol, { expiresAt: now + QUOTE_TTL_MS, quote })
+        quotes[symbol] = quote
+      } catch {
+        // simbolo non disponibile: semplicemente assente dalla risposta
+      }
+    }),
+  )
+
+  return quotes
+}
+
 app.get('/api/markets/quotes', requireAuth, async (req: Request, res: Response) => {
   try {
     const symbolsParam = req.query.symbols
@@ -204,38 +243,7 @@ app.get('/api/markets/quotes', requireAuth, async (req: Request, res: Response) 
     }
 
     const now = Date.now()
-    const quotes: Record<string, Quote> = {}
-
-    await Promise.all(
-      symbols.map(async (symbol) => {
-        const cached = quoteCache.get(symbol)
-        if (cached && cached.expiresAt > now) {
-          quotes[symbol] = cached.quote
-          return
-        }
-        try {
-          const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`
-          const response = await fetch(url, {
-            headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36' },
-          })
-          if (!response.ok) return
-          const body = (await response.json()) as YahooChartResponse
-          const meta = body.chart?.result?.[0]?.meta
-          const price = meta?.regularMarketPrice
-          const previousClose = meta?.chartPreviousClose ?? meta?.previousClose
-          if (typeof price !== 'number' || typeof previousClose !== 'number') return
-          const quote: Quote = {
-            price,
-            changePercent: previousClose !== 0 ? ((price - previousClose) / previousClose) * 100 : 0,
-            currency: meta?.currency ?? '',
-          }
-          quoteCache.set(symbol, { expiresAt: now + QUOTE_TTL_MS, quote })
-          quotes[symbol] = quote
-        } catch {
-          // simbolo non disponibile: semplicemente assente dalla risposta
-        }
-      }),
-    )
+    const quotes = await fetchQuotes(symbols)
 
     res.json({ quotes })
   } catch {
@@ -271,6 +279,9 @@ app.get('/api/markets/analysis', requireAuth, async (req: Request, res: Response
       .slice(0, MAX_SYMBOLS)
     const referenceDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(now)
 
+    const quotes: Record<string, PromptQuote> = await fetchQuotes(symbols)
+    const userPrompt = buildMarketsUserPrompt(symbols, quotes, referenceDate)
+
     const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -282,7 +293,7 @@ app.get('/api/markets/analysis', requireAuth, async (req: Request, res: Response
         temperature: 0.3,
         messages: [
           { role: 'system', content: MARKETS_SYSTEM_PROMPT },
-          { role: 'user', content: buildMarketsUserPrompt(symbols, referenceDate) },
+          { role: 'user', content: userPrompt },
         ],
       }),
     })

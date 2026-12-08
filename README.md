@@ -83,8 +83,11 @@ basata sul prompt "resoconto mercati + idee ESG (6-12 mesi)". Configurazione in
 - `MISTRAL_MODEL` — modello da usare (default: `mistral-large-latest`)
 
 L'analisi viene generata dal **server** (la chiave non raggiunge mai il
-browser), passa data odierna e la tua watchlist come contesto di portafoglio, e
-viene **cachata 6 ore**: usa "Rigenera" per forzare una nuova generazione.
+browser), propone **5-8 titoli** ESG conformi alle esclusioni dure e riceve nel
+prompt i **prezzi live di Yahoo Finance** (la stessa fonte della watchlist):
+il modello è istruito a usare esclusivamente quelle quotazioni e a esprimere
+prezzi, target e stop loss nella **stessa valuta** di ciascun titolo. L'esito
+viene **cachato 6 ore**: usa "Rigenera" per forzare una nuova generazione.
 
 ## Nota sulla sicurezza
 

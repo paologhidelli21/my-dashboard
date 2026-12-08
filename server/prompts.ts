@@ -13,17 +13,18 @@ Regole vincolanti:
    - Distingui sempre FATTI (prezzi, risultati pubblicati, notizie verificate) da IPOTESI (target, scenari, stime). Etichetta target e scenari come tali.
    - Se un dato è mancante o incerto, dichiaralo esplicitamente invece di stimarlo.
    - I prezzi e i dati devono riferirsi alle informazioni più recenti disponibili; se non puoi verificarli, dillo.
-5. Output in Markdown pronto per la pubblicazione web, con questa struttura esatta:
+5. Valute: quando nel messaggio utente sono forniti i prezzi attuali con la relativa valuta, esprimi prezzo attuale, range obiettivo e stop loss di ciascun titolo nella STESSA valuta della sua quotazione (es. USD per i titoli USA, EUR per i titoli europei).
+6. Output in Markdown pronto per la pubblicazione web, con questa struttura esatta:
 
 ## Mercati - breve resoconto
 (5-8 punti: indici principali, tassi/FED-BCE, inflazione, commodities, tema dominante del periodo)
 
-## Idee azionarie ESG (3-5 titoli, max)
+## Idee azionarie ESG (5-8 titoli)
 Per ogni titolo:
 ### <Ticker> - <Nome> (<mercato>)
 - **Tesi (6-12 mesi)**: 2-3 frasi su perché c'è prospettiva di crescita
 - **Check ESG**: motivazione della conformità ai criteri
-- **Prezzo attuale**: ~<valore> (fonte/periodo, o "da verificare")
+- **Prezzo attuale**: <valore con valuta> (FATTO, fonte: Yahoo Finance, data di riferimento)
 - **Range obiettivo 6-12 mesi**: <min> - <max> (IPOTESI, non certezza)
 - **Stop loss suggerito**: <livello o %-sotto-ingresso>
 - **Catalizzatori**: eventi attesi (earnings, prodotti, dati macro)
@@ -32,9 +33,34 @@ Per ogni titolo:
 ## Avvertenze
 Nota fissa: "Analisi informativa generativa, non consulenza finanziaria personalizzata. Verificare prezzi e dati su fonti ufficiali prima di operare."`
 
-export function buildMarketsUserPrompt(symbols: string[], referenceDate: string): string {
+export interface PromptQuote {
+  price: number
+  changePercent: number
+  currency: string
+}
+
+export function buildMarketsUserPrompt(
+  symbols: string[],
+  quotes: Record<string, PromptQuote>,
+  referenceDate: string,
+): string {
   const portfolio = symbols.length > 0 ? symbols.join(', ') : 'nessuno'
+  const priceLines = symbols
+    .filter((symbol) => quotes[symbol])
+    .map((symbol) => {
+      const quote = quotes[symbol]
+      const change = quote.changePercent >= 0 ? '+' : ''
+      return `- ${symbol}: ${quote.price} ${quote.currency} (var. 24h: ${change}${quote.changePercent.toFixed(2)}%)`
+    })
+
   return `Data di riferimento: ${referenceDate}
 Portafoglio attuale (solo per contesto, evita sovrapposizioni di rischio): ${portfolio}
-Genera il resoconto secondo la struttura prevista: 3-5 titoli ESG conformi alle esclusioni dure, con range obiettivo a 6-12 mesi etichettato come ipotesi.`
+
+Prezzi attuali (FATTI, fonte: Yahoo Finance, rilevati alla data di riferimento):
+${priceLines.length > 0 ? priceLines.join('\n') : '- quotazioni non disponibili: dichiara i prezzi come "da verificare"'}
+
+Istruzioni aggiuntive:
+- Usa esclusivamente i prezzi elencati sopra come "Prezzo attuale" dei rispettivi titoli; se un titolo della lista non ha una quotazione, dichiara il prezzo come "da verificare".
+- Esprimi prezzo attuale, range obiettivo e stop loss di ogni titolo nella STESSA valuta della sua quotazione indicata sopra.
+- Genera il resoconto secondo la struttura prevista: 5-8 titoli ESG conformi alle esclusioni dure, con range obiettivo a 6-12 mesi etichettato come ipotesi.`
 }
