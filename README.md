@@ -73,6 +73,16 @@ La sezione **Mercati** mostra prezzi live richiesti dal server a Yahoo Finance
 watchlist di **azioni** popolari su eToro, che non offre un'API pubblica. Le
 quotazioni possono essere leggermente ritardate rispetto al tempo reale.
 
+La watchlist è **salvata su un database SQLite lato server**
+(`data/watchlist.db`, configurabile con `WATCHLIST_DB_PATH`) ed è quindi
+**sincronizzata su tutti i dispositivi**: aggiunta e rimozione titoli avvengono
+tramite le route protette `GET`/`PUT /api/markets/watchlist`. Al primo avvio la
+lista salvata in `localStorage` dai dispositivi già in uso viene migrata
+automaticamente sul server. Nota: su Render il disco è effimero, quindi il
+database viene ricreato a ogni deploy/restart (con re-migrazione dal browser);
+per conservarlo in modo permanente serve un Persistent Disk (piano a pagamento)
+puntando `WATCHLIST_DB_PATH` al percorso montato.
+
 ## Analisi AI dei mercati
 
 In cima alla sezione Mercati compare un'analisi generata con l'API Mistral,

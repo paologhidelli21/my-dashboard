@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import Markdown from 'react-markdown'
 
-const MARKETS_KEY = 'my-dashboard-markets-v2'
+// Chiave legacy: la vecchia watchlist locale viene migrata sul server al primo
+// avvio e tenuta come backup (utile se il database viene ricreato, es. redeploy).
+const LEGACY_MARKETS_KEY = 'my-dashboard-markets-v2'
 const REFRESH_MS = 60_000
 
 export interface WatchItem {
@@ -32,18 +34,18 @@ type AnalysisState =
   | { status: 'unconfigured' }
   | { status: 'error' }
 
-function loadWatchlist(): WatchItem[] {
-  const raw = localStorage.getItem(MARKETS_KEY)
-  if (!raw) return DEFAULT_WATCHLIST
+function loadLegacyWatchlist(): WatchItem[] | null {
+  const raw = localStorage.getItem(LEGACY_MARKETS_KEY)
+  if (!raw) return null
   try {
     const parsed = JSON.parse(raw) as WatchItem[]
-    if (!Array.isArray(parsed)) return DEFAULT_WATCHLIST
+    if (!Array.isArray(parsed)) return null
     const valid = parsed.filter(
       (item) => typeof item?.name === 'string' && typeof item?.symbol === 'string',
     )
-    return valid.length > 0 ? valid : DEFAULT_WATCHLIST
+    return valid.length > 0 ? valid : null
   } catch {
-    return DEFAULT_WATCHLIST
+    return null
   }
 }
 
@@ -60,7 +62,9 @@ function formatPrice(price: number, currency: string): string {
 }
 
 export function Markets() {
-  const [items, setItems] = useState<WatchItem[]>(loadWatchlist)
+  const [items, setItems] = useState<WatchItem[]>([])
+  const [watchStatus, setWatchStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [watchError, setWatchError] = useState(false)
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [refreshTick, setRefreshTick] = useState(0)
@@ -70,11 +74,65 @@ export function Markets() {
 
   const symbolsParam = items.map((item) => item.symbol).join(',')
 
+  // Carica la watchlist dal server. Se il database è vuoto, migra la lista
+  // locale di questo dispositivo (o i default) salvandola lato server.
   useEffect(() => {
-    localStorage.setItem(MARKETS_KEY, JSON.stringify(items))
-  }, [items])
+    let cancelled = false
+
+    async function loadWatchlist() {
+      try {
+        const res = await fetch('/api/markets/watchlist')
+        if (!res.ok) throw new Error('request failed')
+        const body = (await res.json()) as { watchlist?: WatchItem[] }
+        let list = body.watchlist
+        if (!Array.isArray(list)) throw new Error('invalid response')
+        if (list.length === 0) {
+          list = loadLegacyWatchlist() ?? DEFAULT_WATCHLIST
+          const saved = await fetch('/api/markets/watchlist', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ watchlist: list }),
+          })
+          if (!saved.ok) throw new Error('save failed')
+          const savedBody = (await saved.json()) as { watchlist?: WatchItem[] }
+          if (Array.isArray(savedBody.watchlist)) list = savedBody.watchlist
+        }
+        if (cancelled) return
+        setItems(list)
+        setWatchStatus('ready')
+      } catch {
+        if (!cancelled) setWatchStatus('error')
+      }
+    }
+
+    loadWatchlist()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Salva la lista sul server; in caso di errore torna allo stato precedente.
+  async function persistWatchlist(next: WatchItem[]) {
+    const previous = items
+    setItems(next)
+    setWatchError(false)
+    try {
+      const res = await fetch('/api/markets/watchlist', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ watchlist: next }),
+      })
+      if (!res.ok) throw new Error('save failed')
+      // backup locale
+      localStorage.setItem(LEGACY_MARKETS_KEY, JSON.stringify(next))
+    } catch {
+      setItems(previous)
+      setWatchError(true)
+    }
+  }
 
   useEffect(() => {
+    if (watchStatus !== 'ready') return
     if (!symbolsParam) {
       setStatus('ready')
       return
@@ -101,7 +159,7 @@ export function Markets() {
       cancelled = true
       clearInterval(timer)
     }
-  }, [symbolsParam, refreshTick])
+  }, [watchStatus, symbolsParam, refreshTick])
 
   async function loadAnalysis(refresh = false) {
     setAnalysis({ status: 'loading' })
@@ -132,9 +190,10 @@ export function Markets() {
   }
 
   useEffect(() => {
+    if (watchStatus !== 'ready') return
     loadAnalysis()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [watchStatus])
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -144,7 +203,7 @@ export function Markets() {
       setSymbol('')
       return
     }
-    setItems([...items, { name: name.trim(), symbol: cleanSymbol }])
+    persistWatchlist([...items, { name: name.trim(), symbol: cleanSymbol }])
     setName('')
     setSymbol('')
   }
@@ -164,6 +223,16 @@ export function Markets() {
       </header>
 
       <section className="grid">
+        {watchStatus === 'error' && (
+          <p className="error" role="alert">
+            Impossibile caricare la watchlist dal server. Ricarica la pagina per riprovare.
+          </p>
+        )}
+        {watchError && (
+          <p className="error" role="alert">
+            Impossibile salvare la watchlist sul server: la modifica è stata annullata.
+          </p>
+        )}
         <article className="card analysis">
           <div className="card-head">
             <h2>Analisi di mercato (AI)</h2>
@@ -208,6 +277,7 @@ export function Markets() {
           <h2>Watchlist</h2>
           <p className="demo-note">
             Titoli azionari popolari su eToro — prezzi da Yahoo Finance, aggiornati ogni minuto.
+            La lista è salvata sul server e sincronizzata su tutti i tuoi dispositivi.
           </p>
           {status === 'error' && (
             <p className="error" role="alert">
@@ -243,7 +313,9 @@ export function Markets() {
                       <button
                         className="link-remove"
                         aria-label={`Rimuovi ${item.name}`}
-                        onClick={() => setItems(items.filter((_, i) => i !== index))}
+                        onClick={() =>
+                          persistWatchlist(items.filter((_, i) => i !== index))
+                        }
                       >
                         ×
                       </button>

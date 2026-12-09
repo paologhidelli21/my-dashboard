@@ -19,6 +19,8 @@ import {
   verifyPasswordFormat,
 } from './auth'
 import { MARKETS_SYSTEM_PROMPT, buildMarketsUserPrompt } from './prompts'
+import { getWatchlist, setWatchlist } from './db'
+import type { WatchItem } from './db'
 import type { PromptQuote } from './prompts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -220,6 +222,45 @@ async function fetchQuotes(symbols: string[]): Promise<Record<string, Quote>> {
 
   return quotes
 }
+
+// --- Watchlist salvata su database (condivisa tra i dispositivi) ---
+
+const MAX_NAME_LENGTH = 80
+
+function parseWatchlistBody(body: unknown): WatchItem[] | null {
+  if (typeof body !== 'object' || body === null) return null
+  const raw = (body as { watchlist?: unknown }).watchlist
+  if (!Array.isArray(raw) || raw.length > MAX_SYMBOLS) return null
+  const seen = new Set<string>()
+  const items: WatchItem[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'object' || entry === null) return null
+    const { name, symbol } = entry as { name?: unknown; symbol?: unknown }
+    if (typeof name !== 'string' || typeof symbol !== 'string') return null
+    const cleanName = name.trim().slice(0, MAX_NAME_LENGTH)
+    const cleanSymbol = symbol.trim().toUpperCase()
+    if (!cleanName || !SYMBOL_PATTERN.test(cleanSymbol) || seen.has(cleanSymbol)) {
+      return null
+    }
+    seen.add(cleanSymbol)
+    items.push({ name: cleanName, symbol: cleanSymbol })
+  }
+  return items
+}
+
+app.get('/api/markets/watchlist', requireAuth, (_req: Request, res: Response) => {
+  res.json({ watchlist: getWatchlist() })
+})
+
+app.put('/api/markets/watchlist', requireAuth, (req: Request, res: Response) => {
+  const items = parseWatchlistBody(req.body)
+  if (!items) {
+    res.status(400).json({ error: 'bad_request' })
+    return
+  }
+  setWatchlist(items)
+  res.json({ watchlist: getWatchlist() })
+})
 
 app.get('/api/markets/quotes', requireAuth, async (req: Request, res: Response) => {
   try {
