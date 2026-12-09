@@ -248,18 +248,26 @@ function parseWatchlistBody(body: unknown): WatchItem[] | null {
   return items
 }
 
-app.get('/api/markets/watchlist', requireAuth, (_req: Request, res: Response) => {
-  res.json({ watchlist: getWatchlist() })
+app.get('/api/markets/watchlist', requireAuth, async (_req: Request, res: Response) => {
+  try {
+    res.json({ watchlist: await getWatchlist() })
+  } catch {
+    res.status(500).json({ error: 'server_error' })
+  }
 })
 
-app.put('/api/markets/watchlist', requireAuth, (req: Request, res: Response) => {
+app.put('/api/markets/watchlist', requireAuth, async (req: Request, res: Response) => {
   const items = parseWatchlistBody(req.body)
   if (!items) {
     res.status(400).json({ error: 'bad_request' })
     return
   }
-  setWatchlist(items)
-  res.json({ watchlist: getWatchlist() })
+  try {
+    await setWatchlist(items)
+    res.json({ watchlist: await getWatchlist() })
+  } catch {
+    res.status(500).json({ error: 'server_error' })
+  }
 })
 
 app.get('/api/markets/quotes', requireAuth, async (req: Request, res: Response) => {
