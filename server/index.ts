@@ -242,7 +242,6 @@ app.get('/api/markets/quotes', requireAuth, async (req: Request, res: Response) 
       return
     }
 
-    const now = Date.now()
     const quotes = await fetchQuotes(symbols)
 
     res.json({ quotes })
