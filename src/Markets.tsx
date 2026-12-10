@@ -62,7 +62,11 @@ function formatPrice(price: number, currency: string): string {
   return currency ? `${formatted} ${currency}` : formatted
 }
 
-export function Markets() {
+interface MarketsProps {
+  onSelectSymbol?: (symbol: string) => void
+}
+
+export function Markets({ onSelectSymbol }: MarketsProps) {
   const [items, setItems] = useState<WatchItem[]>([])
   const [watchStatus, setWatchStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [watchError, setWatchError] = useState(false)
@@ -343,7 +347,13 @@ export function Markets() {
                 return (
                   <tr key={`${item.symbol}-${index}`}>
                     <td>
-                      {item.name} <span className="symbol">{item.symbol}</span>
+                      <button
+                        className="link-symbol"
+                        title={`Apri il grafico di ${item.name}`}
+                        onClick={() => onSelectSymbol?.(item.symbol)}
+                      >
+                        {item.name} <span className="symbol">{item.symbol}</span>
+                      </button>
                     </td>
                     <td className="num">
                       {quote ? formatPrice(quote.price, quote.currency) : status === 'error' ? '—' : '…'}

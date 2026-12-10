@@ -396,6 +396,77 @@ textarea:focus {
   color: #8b93a7;
 }
 
+.link-symbol {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.link-symbol:hover .symbol {
+  text-decoration: underline;
+}
+
+.chart-select {
+  background: #1c2230;
+  color: inherit;
+  border: 1px solid #2a3242;
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+}
+
+.chart-indicators {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  background: #161b26;
+  border: 1px solid #2a3242;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.check-group h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8b93a7;
+}
+
+.check-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  padding: 0.1rem 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.check-swatch {
+  width: 0.7rem;
+  height: 0.2rem;
+  border-radius: 2px;
+  background: transparent;
+  display: inline-block;
+}
+
+.chart-wrapper {
+  background: #11151f;
+  border: 1px solid #2a3242;
+  border-radius: 10px;
+  padding: 0.5rem;
+}
+
+.chart-container {
+  width: 100%;
+  height: 560px;
+}
+
 .markdown-body h2 {
   color: #c6cddd;
   font-size: 1rem;

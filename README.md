@@ -110,6 +110,26 @@ Senza variabili Supabase configurate, la watchlist usa un file SQLite locale
 Persistent Disk il disco è effimero: con Supabase configurato il problema non
 esiste, perché i dati vivono fuori dal server.
 
+## Grafico a candele
+
+La sezione **Grafico** mostra le candele giornaliere (ultimo anno) del titolo
+selezionato dalla watchlist (clic sul titolo, oppure menu a tendina). Dati
+OHLCV da Yahoo Finance via route protetta `GET /api/markets/candles/:symbol`
+(2 anni di dati, necessari per gli indicatori più lunghi; cache di 5 minuti).
+
+Indicatori disponibili, attivabili/disattivabili con le caselle di spunta
+(preferenze salvate in `localStorage`, Donchian superiore e inferiore sono
+selezionabili separatamente):
+
+- **EMA 50** e **EMA 200** sul prezzo di chiusura
+- **Canale Donchian** a 5, 10, 180 e 360 giorni (massimo/minimo degli
+  estremi di periodo)
+- **Volume** di scambio (pannello dedicato)
+- **MACD (21, 34, 9)** (pannello dedicato): linea MACD, linea di segnale e
+  istogramma
+
+Libreria grafica: [lightweight-charts](https://github.com/tradingview/lightweight-charts).
+
 ## Analisi AI dei mercati
 
 In cima alla sezione Mercati compare un'analisi generata con l'API Mistral,

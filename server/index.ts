@@ -172,6 +172,7 @@ interface MistralChatResponse {
 const SYMBOL_PATTERN = /^[A-Z0-9.\-=^]{1,12}$/
 const QUOTE_TTL_MS = 60_000
 const MAX_SYMBOLS = 30
+const CANDLE_TTL_MS = 5 * 60 * 1000
 
 const quoteCache = new Map<string, { expiresAt: number; quote: Quote }>()
 
@@ -287,6 +288,104 @@ app.get('/api/markets/quotes', requireAuth, async (req: Request, res: Response) 
 
     res.json({ quotes })
   } catch {
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
+// Serie giornaliera OHLCV (2 anni) per il grafico a candele di un titolo.
+// 2 anni: serve per calcolare indicatori lunghi (Donchian 360) da mostrare sull'ultimo anno.
+interface Candle {
+  time: number
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
+}
+
+const candleCache = new Map<string, { expiresAt: number; candles: Candle[] }>()
+
+app.get('/api/markets/candles/:symbol', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const symbol = req.params.symbol?.trim().toUpperCase() ?? ''
+    if (!SYMBOL_PATTERN.test(symbol)) {
+      res.status(400).json({ error: 'bad_request' })
+      return
+    }
+
+    const now = Date.now()
+    const cached = candleCache.get(symbol)
+    if (cached && cached.expiresAt > now) {
+      res.json({ candles: cached.candles })
+      return
+    }
+
+    const response = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2y`,
+      { headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36' }, signal: AbortSignal.timeout(15_000) },
+    )
+    if (!response.ok) {
+      res.status(502).json({ error: 'upstream_error' })
+      return
+    }
+    const body = (await response.json()) as {
+      chart?: {
+        result?: {
+          timestamp?: number[]
+          indicators?: {
+            quote?: {
+              open?: (number | null)[]
+              high?: (number | null)[]
+              low?: (number | null)[]
+              close?: (number | null)[]
+              volume?: (number | null)[]
+            }[]
+          }
+        }[]
+      }
+    }
+    const result = body.chart?.result?.[0]
+    const quote = result?.indicators?.quote?.[0]
+    const timestamps = result?.timestamp
+    if (!result || !quote || !timestamps) {
+      res.status(502).json({ error: 'upstream_error' })
+      return
+    }
+
+    const candles: Candle[] = []
+    for (let i = 0; i < timestamps.length; i++) {
+      const open = quote.open?.[i]
+      const high = quote.high?.[i]
+      const low = quote.low?.[i]
+      const close = quote.close?.[i]
+      const volume = quote.volume?.[i]
+      if (
+        typeof open !== 'number' ||
+        typeof high !== 'number' ||
+        typeof low !== 'number' ||
+        typeof close !== 'number'
+      ) {
+        continue
+      }
+      candles.push({
+        time: timestamps[i],
+        open,
+        high,
+        low,
+        close,
+        volume: typeof volume === 'number' ? volume : 0,
+      })
+    }
+
+    if (candles.length === 0) {
+      res.status(502).json({ error: 'upstream_error' })
+      return
+    }
+
+    candleCache.set(symbol, { expiresAt: now + CANDLE_TTL_MS, candles })
+    res.json({ candles })
+  } catch (error) {
+    console.error('candles: errore durante il fetch:', error)
     res.status(500).json({ error: 'server_error' })
   }
 })

@@ -3,20 +3,28 @@ import { checkSession, logout } from './auth'
 import { Login } from './Login'
 import { Dashboard } from './Dashboard'
 import { Markets } from './Markets'
+import { Chart } from './Chart'
 import { Sidebar } from './Sidebar'
 import type { Page } from './Sidebar'
 
 type AuthState = 'checking' | 'out' | 'in'
 
 const PAGE_KEY = 'my-dashboard-page'
+const CHART_SYMBOL_KEY = 'my-dashboard-chart-symbol'
 
 function loadPage(): Page {
-  return localStorage.getItem(PAGE_KEY) === 'markets' ? 'markets' : 'overview'
+  const saved = localStorage.getItem(PAGE_KEY)
+  return saved === 'markets' || saved === 'chart' ? saved : 'overview'
+}
+
+function loadChartSymbol(): string {
+  return localStorage.getItem(CHART_SYMBOL_KEY) ?? ''
 }
 
 export default function App() {
   const [authState, setAuthState] = useState<AuthState>('checking')
   const [page, setPage] = useState<Page>(loadPage)
+  const [chartSymbol, setChartSymbol] = useState<string>(loadChartSymbol)
 
   useEffect(() => {
     let cancelled = false
@@ -31,6 +39,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(PAGE_KEY, page)
   }, [page])
+
+  useEffect(() => {
+    localStorage.setItem(CHART_SYMBOL_KEY, chartSymbol)
+  }, [chartSymbol])
 
   async function handleLogout() {
     await logout()
@@ -53,7 +65,18 @@ export default function App() {
     <div className="app-shell">
       <Sidebar current={page} onNavigate={setPage} onLogout={handleLogout} />
       <main className="page-content">
-        {page === 'overview' ? <Dashboard /> : <Markets />}
+        {page === 'overview' && <Dashboard />}
+        {page === 'markets' && (
+          <Markets
+            onSelectSymbol={(symbol) => {
+              setChartSymbol(symbol)
+              setPage('chart')
+            }}
+          />
+        )}
+        {page === 'chart' && (
+          <Chart symbol={chartSymbol} onSymbolChange={setChartSymbol} />
+        )}
       </main>
     </div>
   )
