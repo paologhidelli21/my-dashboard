@@ -251,7 +251,8 @@ function parseWatchlistBody(body: unknown): WatchItem[] | null {
 app.get('/api/markets/watchlist', requireAuth, async (_req: Request, res: Response) => {
   try {
     res.json({ watchlist: await getWatchlist() })
-  } catch {
+  } catch (error) {
+    console.error('watchlist: errore lettura dal database:', error)
     res.status(500).json({ error: 'server_error' })
   }
 })
@@ -265,7 +266,8 @@ app.put('/api/markets/watchlist', requireAuth, async (req: Request, res: Respons
   try {
     await setWatchlist(items)
     res.json({ watchlist: await getWatchlist() })
-  } catch {
+  } catch (error) {
+    console.error('watchlist: errore salvataggio su database:', error)
     res.status(500).json({ error: 'server_error' })
   }
 })
@@ -377,6 +379,15 @@ app.use((req: Request, res: Response) => {
 
 app.listen(PORT, () => {
   console.log(`my-dashboard server in ascolto su http://localhost:${PORT}`)
+  const supabaseUrl = process.env.SUPABASE_URL?.trim()
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  if (supabaseUrl && supabaseKey) {
+    console.log(
+      `watchlist: backend Supabase (${supabaseUrl}, chiave service_role: ${supabaseKey.slice(0, 4)}…${supabaseKey.slice(-4)}, lunghezza ${supabaseKey.length})`,
+    )
+  } else {
+    console.log('watchlist: backend SQLite locale (Supabase non configurato)')
+  }
   if (!PASSWORD_HASH) {
     console.warn(
       'DASHBOARD_PASSWORD_HASH non configurato: il login è disabilitato. ' +
