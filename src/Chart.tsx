@@ -201,7 +201,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
       })),
     )
 
-    function addLine(values: (number | null)[], color: string, dashed = false) {
+    function addLine(values: (number | null)[], color: string, paneIndex = 0, dashed = false) {
       const series = chart.addSeries(
         LineSeries,
         {
@@ -212,7 +212,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
           lastValueVisible: false,
           crosshairMarkerVisible: false,
         },
-        0,
+        paneIndex,
       )
       series.setData(toLineData(candles, values))
       return series
@@ -241,10 +241,10 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     )
     refs.volume = volumeSeries
 
-    // Pannello 2: MACD (21, 34, 9)
+    // Pannello 2: MACD (21, 34, 9) — linee e istogramma nella stessa scala dedicata
     const macdResult = macd(closes, 21, 34, 9)
-    refs.macdLine = addLine(macdResult.macdLine, '#f5a623')
-    refs.signalLine = addLine(macdResult.signalLine, '#4aa3ff')
+    refs.macdLine = addLine(macdResult.macdLine, '#f5a623', 2)
+    refs.signalLine = addLine(macdResult.signalLine, '#4aa3ff', 2)
     const histSeries = chart.addSeries(HistogramSeries, {}, 2)
     histSeries.setData(
       toLineData(candles, macdResult.histogram).map((d) => ({
