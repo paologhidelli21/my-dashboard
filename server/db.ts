@@ -117,6 +117,7 @@ function getSqliteDb(): Database.Database {
       position INTEGER NOT NULL
     )
   `)
+  ensureSqliteSchema(db)
   sqliteDb = db
   return db
 }
@@ -138,6 +139,102 @@ function sqliteSetWatchlist(items: WatchItem[]): void {
     list.forEach((item, index) => insert.run(item.symbol, item.name, index))
   })
   replace(items)
+}
+
+// --- Analisi di mercato: storico su database ---
+
+export interface StoredAnalysis {
+  content: string
+  model: string
+  symbols: string[]
+  createdAt: string
+}
+
+function supabaseGetLatestAnalysis(
+  config: { url: string; key: string },
+): Promise<StoredAnalysis | null> {
+  return (async () => {
+    const rows = await supabaseRequest<
+      { content: string; model: string; symbols: string; created_at: string }[]
+    >(
+      config,
+      '/rest/v1/market_analyses?select=content,model,symbols,created_at&order=created_at.desc&limit=1',
+    )
+    const row = rows[0]
+    if (!row) return null
+    return {
+      content: row.content,
+      model: row.model,
+      symbols: row.symbols.split(',').filter(Boolean),
+      createdAt: row.created_at,
+    }
+  })()
+}
+
+function supabaseSaveAnalysis(
+  config: { url: string; key: string },
+  analysis: StoredAnalysis,
+): Promise<void> {
+  return (async () => {
+    await supabaseRequest(config, '/rest/v1/market_analyses', {
+      method: 'POST',
+      body: JSON.stringify([
+        {
+          content: analysis.content,
+          model: analysis.model,
+          symbols: analysis.symbols.join(','),
+          created_at: analysis.createdAt,
+        },
+      ]),
+    })
+  })()
+}
+
+function ensureSqliteSchema(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS market_analyses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      content TEXT NOT NULL,
+      model TEXT NOT NULL,
+      symbols TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `)
+}
+
+function sqliteGetLatestAnalysis(): StoredAnalysis | null {
+  const row = getSqliteDb()
+    .prepare(
+      'SELECT content, model, symbols, created_at FROM market_analyses ORDER BY created_at DESC, id DESC LIMIT 1',
+    )
+    .get() as { content: string; model: string; symbols: string; created_at: string } | undefined
+  if (!row) return null
+  return {
+    content: row.content,
+    model: row.model,
+    symbols: row.symbols.split(',').filter(Boolean),
+    createdAt: row.created_at,
+  }
+}
+
+function sqliteSaveAnalysis(analysis: StoredAnalysis): void {
+  getSqliteDb()
+    .prepare(
+      'INSERT INTO market_analyses (content, model, symbols, created_at) VALUES (?, ?, ?, ?)',
+    )
+    .run(analysis.content, analysis.model, analysis.symbols.join(','), analysis.createdAt)
+}
+
+export async function getLatestAnalysis(): Promise<StoredAnalysis | null> {
+  const config = supabaseConfig()
+  if (config) return supabaseGetLatestAnalysis(config)
+  return sqliteGetLatestAnalysis()
+}
+
+export async function saveAnalysis(analysis: StoredAnalysis): Promise<void> {
+  const config = supabaseConfig()
+  if (config) return supabaseSaveAnalysis(config, analysis)
+  sqliteSaveAnalysis(analysis)
 }
 
 // --- API pubblica (async: Supabase è I/O di rete) ---

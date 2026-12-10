@@ -30,7 +30,8 @@ interface Quote {
 
 type AnalysisState =
   | { status: 'loading' }
-  | { status: 'ready'; content: string; model: string; generatedAt: string }
+  | { status: 'ready'; content: string; model: string; createdAt: string }
+  | { status: 'none' }
   | { status: 'unconfigured' }
   | { status: 'error' }
 
@@ -161,29 +162,29 @@ export function Markets() {
     }
   }, [watchStatus, symbolsParam, refreshTick])
 
-  async function loadAnalysis(refresh = false) {
+  // Carica la più recente analisi salvata sul database (nessuna generazione automatica)
+  async function loadLatestAnalysis() {
     setAnalysis({ status: 'loading' })
     try {
-      const params = new URLSearchParams({ symbols: symbolsParam })
-      if (refresh) params.set('refresh', '1')
-      const res = await fetch(`/api/markets/analysis?${params.toString()}`)
-      if (res.status === 503) {
-        setAnalysis({ status: 'unconfigured' })
-        return
-      }
+      const res = await fetch('/api/markets/analysis')
       if (!res.ok) throw new Error('request failed')
       const body = (await res.json()) as {
-        analysis?: string
-        model?: string
-        generatedAt?: string
+        analysis?: {
+          content: string
+          model: string
+          createdAt: string
+        } | null
       }
-      if (typeof body.analysis !== 'string') throw new Error('invalid response')
-      setAnalysis({
-        status: 'ready',
-        content: body.analysis,
-        model: body.model ?? '',
-        generatedAt: body.generatedAt ?? '',
-      })
+      if (body.analysis) {
+        setAnalysis({
+          status: 'ready',
+          content: body.analysis.content,
+          model: body.analysis.model ?? '',
+          createdAt: body.analysis.createdAt ?? '',
+        })
+      } else {
+        setAnalysis({ status: 'none' })
+      }
     } catch {
       setAnalysis({ status: 'error' })
     }
@@ -191,9 +192,34 @@ export function Markets() {
 
   useEffect(() => {
     if (watchStatus !== 'ready') return
-    loadAnalysis()
+    loadLatestAnalysis()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchStatus])
+
+  // Genera una nuova analisi SOLO su richiesta esplicita e la salva sul database
+  async function generateAnalysis() {
+    setAnalysis({ status: 'loading' })
+    try {
+      const res = await fetch('/api/markets/analysis', { method: 'POST' })
+      if (res.status === 503) {
+        setAnalysis({ status: 'unconfigured' })
+        return
+      }
+      if (!res.ok) throw new Error('request failed')
+      const body = (await res.json()) as {
+        analysis?: { content: string; model: string; createdAt: string }
+      }
+      if (!body.analysis?.content) throw new Error('invalid response')
+      setAnalysis({
+        status: 'ready',
+        content: body.analysis.content,
+        model: body.analysis.model ?? '',
+        createdAt: body.analysis.createdAt ?? '',
+      })
+    } catch {
+      setAnalysis({ status: 'error' })
+    }
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -237,13 +263,23 @@ export function Markets() {
           <div className="card-head">
             <h2>Analisi di mercato (AI)</h2>
             <button
-              onClick={() => loadAnalysis(true)}
+              onClick={generateAnalysis}
               disabled={analysis.status === 'loading'}
             >
-              {analysis.status === 'loading' ? 'Generazione…' : 'Rigenera'}
+              {analysis.status === 'loading'
+                ? 'Generazione…'
+                : analysis.status === 'ready'
+                  ? 'Rigenera'
+                  : 'Genera analisi'}
             </button>
           </div>
-          {analysis.status === 'loading' && <p className="demo-note">Generazione dell'analisi in corso…</p>}
+          {analysis.status === 'loading' && <p className="demo-note">Generazione dell'analisi in corso… (può richiedere un minuto)</p>}
+          {analysis.status === 'none' && (
+            <p className="demo-note">
+              Nessuna analisi salvata: premi "Genera analisi" per crearne una.
+              Ogni analisi generata viene salvata su database con data di creazione.
+            </p>
+          )}
           {analysis.status === 'unconfigured' && (
             <p className="error" role="alert">
               Analisi AI non configurata: imposta <code>MISTRAL_API_KEY</code> (e opzionalmente{' '}
@@ -262,8 +298,8 @@ export function Markets() {
               </div>
               <p className="generated-at">
                 Generata il{' '}
-                {new Date(analysis.generatedAt).toLocaleString('it-IT')}
-                {analysis.model ? ` con ${analysis.model}` : ''} — cache 6 ore.
+                {new Date(analysis.createdAt).toLocaleString('it-IT')}
+                {analysis.model ? ` con ${analysis.model}` : ''} — salvata su database.
               </p>
             </>
           )}

@@ -19,7 +19,7 @@ import {
   verifyPasswordFormat,
 } from './auth'
 import { MARKETS_SYSTEM_PROMPT, buildMarketsUserPrompt } from './prompts'
-import { getWatchlist, setWatchlist } from './db'
+import { getWatchlist, setWatchlist, getLatestAnalysis, saveAnalysis } from './db'
 import type { WatchItem } from './db'
 import type { PromptQuote } from './prompts'
 
@@ -169,16 +169,6 @@ interface MistralChatResponse {
   }>
 }
 
-interface AnalysisEntry {
-  content: string
-  model: string
-  generatedAt: number
-  expiresAt: number
-}
-
-const ANALYSIS_TTL_MS = 6 * 60 * 60 * 1000
-let analysisCache: AnalysisEntry | null = null
-
 const SYMBOL_PATTERN = /^[A-Z0-9.\-=^]{1,12}$/
 const QUOTE_TTL_MS = 60_000
 const MAX_SYMBOLS = 30
@@ -301,38 +291,39 @@ app.get('/api/markets/quotes', requireAuth, async (req: Request, res: Response) 
   }
 })
 
-app.get('/api/markets/analysis', requireAuth, async (req: Request, res: Response) => {
+// Analisi di mercato: la più recente salvata su database (nessuna generazione automatica)
+app.get('/api/markets/analysis', requireAuth, async (_req: Request, res: Response) => {
   try {
-    const apiKey = process.env.MISTRAL_API_KEY
-    if (!apiKey) {
-      res.status(503).json({ error: 'not_configured' })
-      return
-    }
-    const model = process.env.MISTRAL_MODEL || 'mistral-large-latest'
-    const force = req.query.refresh === '1'
-    const now = Date.now()
+    res.json({ analysis: await getLatestAnalysis() })
+  } catch (error) {
+    console.error('analysis: errore lettura dal database:', error)
+    res.status(500).json({ error: 'server_error' })
+  }
+})
 
-    if (!force && analysisCache && analysisCache.expiresAt > now) {
-      res.json({
-        analysis: analysisCache.content,
-        model: analysisCache.model,
-        generatedAt: new Date(analysisCache.generatedAt).toISOString(),
-      })
-      return
-    }
+// Genera una nuova analisi (solo su richiesta esplicita) e la salva su database
+app.post('/api/markets/analysis', requireAuth, async (_req: Request, res: Response) => {
+  const apiKey = process.env.MISTRAL_API_KEY
+  if (!apiKey) {
+    res.status(503).json({ error: 'not_configured' })
+    return
+  }
+  const model = process.env.MISTRAL_MODEL || 'mistral-large-latest'
+  const mistralUrl =
+    process.env.MISTRAL_API_URL?.trim() || 'https://api.mistral.ai'
 
-    const symbolsParam = typeof req.query.symbols === 'string' ? req.query.symbols : ''
-    const symbols = symbolsParam
-      .split(',')
-      .map((symbol) => symbol.trim().toUpperCase())
-      .filter((symbol) => SYMBOL_PATTERN.test(symbol))
-      .slice(0, MAX_SYMBOLS)
-    const referenceDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(now)
+  try {
+    // I simboli vengono dalla watchlist salvata sul database (fonte unica)
+    const watchlist = await getWatchlist()
+    const symbols = watchlist.map((item) => item.symbol).slice(0, MAX_SYMBOLS)
+    const referenceDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Rome',
+    }).format(Date.now())
 
     const quotes: Record<string, PromptQuote> = await fetchQuotes(symbols)
     const userPrompt = buildMarketsUserPrompt(symbols, quotes, referenceDate)
 
-    const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
+    const response = await fetch(`${mistralUrl}/v1/chat/completions`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -346,9 +337,13 @@ app.get('/api/markets/analysis', requireAuth, async (req: Request, res: Response
           { role: 'user', content: userPrompt },
         ],
       }),
+      signal: AbortSignal.timeout(120_000),
     })
 
     if (!response.ok) {
+      console.error(
+        `analysis: Mistral ha risposto ${response.status}: ${(await response.text()).slice(0, 300)}`,
+      )
       res.status(502).json({ error: 'upstream_error' })
       return
     }
@@ -360,9 +355,16 @@ app.get('/api/markets/analysis', requireAuth, async (req: Request, res: Response
       return
     }
 
-    analysisCache = { content, model, generatedAt: now, expiresAt: now + ANALYSIS_TTL_MS }
-    res.json({ analysis: content, model, generatedAt: new Date(now).toISOString() })
-  } catch {
+    const analysis = {
+      content,
+      model,
+      symbols,
+      createdAt: new Date().toISOString(),
+    }
+    await saveAnalysis(analysis)
+    res.json({ analysis })
+  } catch (error) {
+    console.error('analysis: errore durante la generazione:', error)
     res.status(500).json({ error: 'server_error' })
   }
 })
