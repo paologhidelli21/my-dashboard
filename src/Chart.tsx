@@ -225,8 +225,8 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     for (const period of periods) {
       const channel = donchian(highs, lows, period)
       const colors = DONCHIAN_COLORS[period]
-      refs[`dcUpper${period}`] = addLine(channel.upper, colors.up, period >= 180)
-      refs[`dcLower${period}`] = addLine(channel.lower, colors.down, period >= 180)
+      refs[`dcUpper${period}`] = addLine(channel.upper, colors.up, 0, period >= 180)
+      refs[`dcLower${period}`] = addLine(channel.lower, colors.down, 0, period >= 180)
     }
 
     // Pannello 1: volume
