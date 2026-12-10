@@ -390,6 +390,12 @@ textarea:focus {
   margin: 0;
 }
 
+.analysis-date {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: #8b93a7;
+}
+
 .markdown-body h2 {
   color: #c6cddd;
   font-size: 1rem;

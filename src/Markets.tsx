@@ -261,7 +261,15 @@ export function Markets() {
         )}
         <article className="card analysis">
           <div className="card-head">
-            <h2>Analisi di mercato (AI)</h2>
+            <div>
+              <h2>Analisi di mercato (AI)</h2>
+              {analysis.status === 'ready' && analysis.createdAt && (
+                <p className="analysis-date">
+                  Ultima analisi:{' '}
+                  {new Date(analysis.createdAt).toLocaleString('it-IT')}
+                </p>
+              )}
+            </div>
             <button
               onClick={generateAnalysis}
               disabled={analysis.status === 'loading'}
