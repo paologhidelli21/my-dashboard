@@ -213,8 +213,14 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
         body: JSON.stringify({ watchlist: next }),
       })
       if (!res.ok) throw new Error('save failed')
-      // backup locale
-      localStorage.setItem(LEGACY_MARKETS_KEY, JSON.stringify(next))
+      // Il server può aver completato i nomi mancanti: adotta la lista restituita
+      const body = (await res.json()) as { watchlist?: WatchItem[] }
+      if (Array.isArray(body.watchlist)) {
+        setItems(body.watchlist)
+        localStorage.setItem(LEGACY_MARKETS_KEY, JSON.stringify(body.watchlist))
+      } else {
+        localStorage.setItem(LEGACY_MARKETS_KEY, JSON.stringify(next))
+      }
     } catch {
       setItems(previous)
       setWatchError(true)
