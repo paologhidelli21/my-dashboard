@@ -336,7 +336,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
               onChange={() => toggle(key)}
             />
             <span className="check-swatch" style={color ? { background: color } : undefined} />
-            {label}
+            <span className="check-label">{label}</span>
           </label>
         ))}
       </div>
