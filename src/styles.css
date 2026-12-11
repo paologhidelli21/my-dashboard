@@ -585,6 +585,36 @@ textarea:focus {
   font-size: 0.85em;
 }
 
+/* Tabelle Markdown (GFM): tabella strategia dell'analisi per titolo */
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  width: 100%;
+  max-width: 640px;
+  font-size: 0.9rem;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid #2a3242;
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-body th {
+  background: #1a1f2c;
+  color: #e6e8ee;
+}
+
+.markdown-body td {
+  color: #c6cddd;
+}
+
+.markdown-body tbody tr:nth-child(even) {
+  background: #151927;
+}
+
 .generated-at {
   color: #9aa3b5;
   font-size: 0.8rem;

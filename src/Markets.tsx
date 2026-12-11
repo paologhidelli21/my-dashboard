@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import Markdown from 'react-markdown'
 import type { Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 // Chiave legacy: la vecchia watchlist locale viene migrata sul server al primo
 // avvio e tenuta come backup (utile se il database viene ricreato, es. redeploy).
@@ -431,7 +432,7 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
           {analysis.status === 'ready' && (
             <>
               <div className="markdown-body">
-                <Markdown components={markdownComponents}>{analysis.content}</Markdown>
+                <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{analysis.content}</Markdown>
               </div>
               <p className="demo-note">
                 Suggerimento: clicca su un ticker per aggiungerlo alla watchlist.

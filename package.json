@@ -17,7 +17,8 @@
     "lightweight-charts": "^5.4.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-markdown": "^10.1.0"
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import {
   createChart,
   CandlestickSeries,
@@ -564,7 +565,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
           {analysis.status === 'ready' && (
             <>
               <div className="markdown-body">
-                <Markdown>{analysis.content}</Markdown>
+                <Markdown remarkPlugins={[remarkGfm]}>{analysis.content}</Markdown>
               </div>
               <p className="generated-at">
                 Generata il{' '}
