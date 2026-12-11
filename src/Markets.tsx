@@ -310,11 +310,12 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
     }
   }
 
-  // Aggiunge un titolo dall'analisi alla watchlist (nome = simbolo, modificabile dopo)
+  // Aggiunge un titolo dall'analisi alla watchlist: il nome viene
+  // completato automaticamente dal server da Yahoo Finance
   async function addSymbolToWatchlist(ticker: string) {
     const cleanSymbol = ticker.trim().toUpperCase()
     if (!cleanSymbol || items.some((item) => item.symbol === cleanSymbol)) return
-    await persistWatchlist([...items, { name: cleanSymbol, symbol: cleanSymbol }])
+    await persistWatchlist([...items, { name: '', symbol: cleanSymbol }])
   }
 
   // I ticker tra backtick nell'analisi diventano pulsanti "aggiungi alla watchlist"

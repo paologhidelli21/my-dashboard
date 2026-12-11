@@ -229,15 +229,45 @@ function parseWatchlistBody(body: unknown): WatchItem[] | null {
     if (typeof entry !== 'object' || entry === null) return null
     const { name, symbol } = entry as { name?: unknown; symbol?: unknown }
     if (typeof name !== 'string' || typeof symbol !== 'string') return null
+    // Nome vuoto ammesso: viene completato lato server da Yahoo Finance
     const cleanName = name.trim().slice(0, MAX_NAME_LENGTH)
     const cleanSymbol = symbol.trim().toUpperCase()
-    if (!cleanName || !SYMBOL_PATTERN.test(cleanSymbol) || seen.has(cleanSymbol)) {
+    if (!SYMBOL_PATTERN.test(cleanSymbol) || seen.has(cleanSymbol)) {
       return null
     }
     seen.add(cleanSymbol)
     items.push({ name: cleanName, symbol: cleanSymbol })
   }
   return items
+}
+
+// Nome completo del titolo da Yahoo Finance (meta.shortName), con cache permanente
+const symbolNameCache = new Map<string, string>()
+
+async function fetchSymbolName(symbol: string): Promise<string> {
+  const cached = symbolNameCache.get(symbol)
+  if (cached) return cached
+  try {
+    const response = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`,
+      { headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36' }, signal: AbortSignal.timeout(10_000) },
+    )
+    if (!response.ok) return symbol
+    const meta = (await response.json())?.chart?.result?.[0]?.meta as
+      | { shortName?: unknown; longName?: unknown }
+      | undefined
+    const rawName =
+      typeof meta?.shortName === 'string' && meta.shortName.trim()
+        ? meta.shortName.trim()
+        : typeof meta?.longName === 'string' && meta.longName.trim()
+          ? meta.longName.trim()
+          : ''
+    const name = (rawName || symbol).slice(0, MAX_NAME_LENGTH)
+    symbolNameCache.set(symbol, name)
+    return name
+  } catch {
+    return symbol
+  }
 }
 
 app.get('/api/markets/watchlist', requireAuth, async (_req: Request, res: Response) => {
@@ -256,7 +286,14 @@ app.put('/api/markets/watchlist', requireAuth, async (req: Request, res: Respons
     return
   }
   try {
-    await setWatchlist(items)
+    // Completa i nomi mancanti da Yahoo Finance
+    const named = await Promise.all(
+      items.map(async (item) => ({
+        symbol: item.symbol,
+        name: item.name || (await fetchSymbolName(item.symbol)),
+      })),
+    )
+    await setWatchlist(named)
     res.json({ watchlist: await getWatchlist() })
   } catch (error) {
     console.error('watchlist: errore salvataggio su database:', error)
