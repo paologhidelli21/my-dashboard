@@ -200,6 +200,16 @@ function ensureSqliteSchema(db: Database.Database): void {
       created_at TEXT NOT NULL
     )
   `)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS symbol_analyses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      symbol TEXT NOT NULL,
+      content TEXT NOT NULL,
+      model TEXT NOT NULL,
+      data_date TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `)
 }
 
 function sqliteGetLatestAnalysis(): StoredAnalysis | null {
@@ -235,6 +245,104 @@ export async function saveAnalysis(analysis: StoredAnalysis): Promise<void> {
   const config = supabaseConfig()
   if (config) return supabaseSaveAnalysis(config, analysis)
   sqliteSaveAnalysis(analysis)
+}
+
+// --- Analisi per singolo titolo (pagina Grafico): storico su database ---
+
+export interface StoredSymbolAnalysis {
+  symbol: string
+  content: string
+  model: string
+  /** Data (ISO) dell'ultima quotazione su cui l'analisi si basa */
+  dataDate: string
+  createdAt: string
+}
+
+async function supabaseGetLatestSymbolAnalysis(
+  config: { url: string; key: string },
+  symbol: string,
+): Promise<StoredSymbolAnalysis | null> {
+  const rows = await supabaseRequest<
+    { content: string; model: string; data_date: string; created_at: string }[]
+  >(
+    config,
+    `/rest/v1/symbol_analyses?select=content,model,data_date,created_at&symbol=eq.${encodeURIComponent(symbol)}&order=created_at.desc&limit=1`,
+  )
+  const row = rows[0]
+  if (!row) return null
+  return {
+    symbol,
+    content: row.content,
+    model: row.model,
+    dataDate: row.data_date,
+    createdAt: row.created_at,
+  }
+}
+
+function supabaseSaveSymbolAnalysis(
+  config: { url: string; key: string },
+  analysis: StoredSymbolAnalysis,
+): Promise<void> {
+  return (async () => {
+    await supabaseRequest(config, '/rest/v1/symbol_analyses', {
+      method: 'POST',
+      body: JSON.stringify([
+        {
+          symbol: analysis.symbol,
+          content: analysis.content,
+          model: analysis.model,
+          data_date: analysis.dataDate,
+          created_at: analysis.createdAt,
+        },
+      ]),
+    })
+  })()
+}
+
+function sqliteGetLatestSymbolAnalysis(symbol: string): StoredSymbolAnalysis | null {
+  const row = getSqliteDb()
+    .prepare(
+      'SELECT content, model, data_date, created_at FROM symbol_analyses WHERE symbol = ? ORDER BY created_at DESC, id DESC LIMIT 1',
+    )
+    .get(symbol) as
+    | { content: string; model: string; data_date: string; created_at: string }
+    | undefined
+  if (!row) return null
+  return {
+    symbol,
+    content: row.content,
+    model: row.model,
+    dataDate: row.data_date,
+    createdAt: row.created_at,
+  }
+}
+
+function sqliteSaveSymbolAnalysis(analysis: StoredSymbolAnalysis): void {
+  getSqliteDb()
+    .prepare(
+      'INSERT INTO symbol_analyses (symbol, content, model, data_date, created_at) VALUES (?, ?, ?, ?, ?)',
+    )
+    .run(
+      analysis.symbol,
+      analysis.content,
+      analysis.model,
+      analysis.dataDate,
+      analysis.createdAt,
+    )
+}
+
+export async function getLatestSymbolAnalysis(
+  symbol: string,
+): Promise<StoredSymbolAnalysis | null> {
+  const config = supabaseConfig()
+  if (config) return supabaseGetLatestSymbolAnalysis(config, symbol)
+  return sqliteGetLatestSymbolAnalysis(symbol)
+}
+
+export async function saveSymbolAnalysis(analysis: StoredSymbolAnalysis): Promise<void> {
+  const config = supabaseConfig()
+  if (config) return supabaseSaveSymbolAnalysis(config, analysis)
+  sqliteSaveSymbolAnalysis(analysis)
 }
 
 // --- API pubblica (async: Supabase è I/O di rete) ---

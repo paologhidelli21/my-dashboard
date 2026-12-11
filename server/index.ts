@@ -20,9 +20,10 @@ import {
 } from './auth'
 import { MARKETS_SYSTEM_PROMPT, buildMarketsUserPrompt } from './prompts'
 import { ema, macd } from '../shared/indicators'
-import { getWatchlist, setWatchlist, getLatestAnalysis, saveAnalysis } from './db'
+import { getWatchlist, setWatchlist, getLatestAnalysis, saveAnalysis, getLatestSymbolAnalysis, saveSymbolAnalysis } from './db'
 import type { WatchItem } from './db'
 import type { PromptQuote } from './prompts'
+import { SYMBOL_SYSTEM_PROMPT, buildSymbolUserPrompt } from './prompts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const distDir = path.join(__dirname, '..', 'dist')
@@ -241,20 +242,27 @@ function parseWatchlistBody(body: unknown): WatchItem[] | null {
   return items
 }
 
-// Nome completo del titolo da Yahoo Finance (meta.shortName), con cache permanente
-const symbolNameCache = new Map<string, string>()
+// Metadati del titolo da Yahoo Finance (nome, valuta, mercato), con cache permanente
+interface SymbolMeta {
+  name: string
+  currency: string
+  exchange: string
+}
 
-async function fetchSymbolName(symbol: string): Promise<string> {
-  const cached = symbolNameCache.get(symbol)
+const symbolMetaCache = new Map<string, SymbolMeta>()
+
+async function fetchSymbolMeta(symbol: string): Promise<SymbolMeta> {
+  const cached = symbolMetaCache.get(symbol)
   if (cached) return cached
+  const fallback: SymbolMeta = { name: symbol, currency: '', exchange: '' }
   try {
     const response = await fetch(
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`,
       { headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36' }, signal: AbortSignal.timeout(10_000) },
     )
-    if (!response.ok) return symbol
+    if (!response.ok) return fallback
     const meta = (await response.json())?.chart?.result?.[0]?.meta as
-      | { shortName?: unknown; longName?: unknown }
+      | { shortName?: unknown; longName?: unknown; currency?: unknown; fullExchangeName?: unknown }
       | undefined
     const rawName =
       typeof meta?.shortName === 'string' && meta.shortName.trim()
@@ -262,12 +270,22 @@ async function fetchSymbolName(symbol: string): Promise<string> {
         : typeof meta?.longName === 'string' && meta.longName.trim()
           ? meta.longName.trim()
           : ''
-    const name = (rawName || symbol).slice(0, MAX_NAME_LENGTH)
-    symbolNameCache.set(symbol, name)
-    return name
+    const exchange =
+      typeof meta?.fullExchangeName === 'string' ? meta.fullExchangeName.trim() : ''
+    const metaInfo: SymbolMeta = {
+      name: (rawName || symbol).slice(0, MAX_NAME_LENGTH),
+      currency: typeof meta?.currency === 'string' ? meta.currency : '',
+      exchange,
+    }
+    symbolMetaCache.set(symbol, metaInfo)
+    return metaInfo
   } catch {
-    return symbol
+    return fallback
   }
+}
+
+async function fetchSymbolName(symbol: string): Promise<string> {
+  return (await fetchSymbolMeta(symbol)).name
 }
 
 app.get('/api/markets/watchlist', requireAuth, async (_req: Request, res: Response) => {
@@ -549,6 +567,114 @@ app.post('/api/markets/analysis', requireAuth, async (_req: Request, res: Respon
     res.json({ analysis })
   } catch (error) {
     console.error('analysis: errore durante la generazione:', error)
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
+function parseSymbolParam(value: string | undefined): string | null {
+  const symbol = value?.trim().toUpperCase() ?? ''
+  return SYMBOL_PATTERN.test(symbol) ? symbol : null
+}
+
+function romeDate(timestampMs: number): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(timestampMs)
+}
+
+// Analisi per singolo titolo: la più recente salvata su database (nessuna generazione automatica)
+app.get('/api/markets/symbol-analysis/:symbol', requireAuth, async (req: Request, res: Response) => {
+  const symbol = parseSymbolParam(req.params.symbol)
+  if (!symbol) {
+    res.status(400).json({ error: 'bad_request' })
+    return
+  }
+  try {
+    res.json({ analysis: await getLatestSymbolAnalysis(symbol) })
+  } catch (error) {
+    console.error('symbol-analysis: errore lettura dal database:', error)
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
+// Genera l'analisi per un titolo (solo su richiesta esplicita) e la salva su database
+app.post('/api/markets/symbol-analysis/:symbol', requireAuth, async (req: Request, res: Response) => {
+  const symbol = parseSymbolParam(req.params.symbol)
+  if (!symbol) {
+    res.status(400).json({ error: 'bad_request' })
+    return
+  }
+  const apiKey = process.env.MISTRAL_API_KEY
+  if (!apiKey) {
+    res.status(503).json({ error: 'not_configured' })
+    return
+  }
+  const model = process.env.MISTRAL_MODEL || 'mistral-large-latest'
+  const mistralUrl =
+    process.env.MISTRAL_API_URL?.trim() || 'https://api.mistral.ai'
+
+  try {
+    const now = Date.now()
+    const referenceDate = romeDate(now)
+
+    // Prezzo FATTO da Yahoo Finance e data dell'ultima quotazione disponibile
+    const quote = (await fetchQuotes([symbol]))[symbol]
+    const meta = await fetchSymbolMeta(symbol)
+    const candles = await fetchCandles(symbol)
+    const priceDate = candles ? romeDate(candles[candles.length - 1].time * 1000) : referenceDate
+
+    const userPrompt = buildSymbolUserPrompt({
+      symbol,
+      name: meta.name,
+      market: meta.exchange || 'mercato non specificato',
+      price: quote?.price ?? null,
+      currency: quote?.currency || meta.currency,
+      changePercent: quote?.changePercent ?? null,
+      priceDate,
+      referenceDate,
+    })
+
+    const response = await fetch(`${mistralUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.3,
+        messages: [
+          { role: 'system', content: SYMBOL_SYSTEM_PROMPT },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+      signal: AbortSignal.timeout(120_000),
+    })
+
+    if (!response.ok) {
+      console.error(
+        `symbol-analysis: Mistral ha risposto ${response.status}: ${(await response.text()).slice(0, 300)}`,
+      )
+      res.status(502).json({ error: 'upstream_error' })
+      return
+    }
+
+    const body = (await response.json()) as MistralChatResponse
+    const content = body.choices?.[0]?.message?.content
+    if (typeof content !== 'string' || content.trim().length === 0) {
+      res.status(502).json({ error: 'upstream_error' })
+      return
+    }
+
+    const analysis = {
+      symbol,
+      content,
+      model,
+      dataDate: priceDate,
+      createdAt: new Date().toISOString(),
+    }
+    await saveSymbolAnalysis(analysis)
+    res.json({ analysis })
+  } catch (error) {
+    console.error('symbol-analysis: errore durante la generazione:', error)
     res.status(500).json({ error: 'server_error' })
   }
 })

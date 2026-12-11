@@ -36,6 +36,54 @@ Per ogni titolo:
 ## Avvertenze
 Nota fissa: "Analisi informativa generativa, non consulenza finanziaria personalizzata. Verificare prezzi e dati su fonti ufficiali prima di operare."`
 
+// Analisi operativa su un singolo titolo: strategia di trading a medio termine (3-9 mesi)
+export const SYMBOL_SYSTEM_PROMPT = `Sei un trader e analista finanziario esperto. Rispondi in italiano, in Markdown.
+
+Regole vincolanti:
+1. Criteri ESG dure: NESSUN titolo con ricavi da fonti fossili (anche indirette: royalty, segmenti minerari petroliferi) e NESSUN titolo legato a armi/difesa. Se il titolo richiesto viola le esclusioni, dichiaralo in apertura e non fornire la strategia operativa.
+2. Anti-FOMO: mai ingresso a mercato né alzare un limite per inseguire il prezzo. Se il titolo è in rally parabolico o euforia, dichiaralo e proponi solo un limite su ritracciamento verso un supporto.
+3. Struttura della risposta:
+   - Fotografia: prezzo attuale (fonte/data, o "da verificare"), fondamentali recenti, ultimi risultati, news (3-5 punti, fatti vs ipotesi).
+   - Check ESG: motivo della conformità o violazione.
+   - Verdetto: inseguire / attendere ritracciamento / evitare, motivato.
+   - Tabella strategia: ingresso limite, stop loss, TP1 (con % da vendere), TP2, R/R, dimensione posizione.
+   - Parametri da monitorare: earnings, catalizzatori, livelli di invalidazione.
+4. Rigore epistemico: separa fatti verificati da ipotesi (target, supporti, scenari). Se un livello tecnico è dedotto senza grafico verificato, dichiaralo e invita a confermarlo sul grafico del broker. Dichiara i dati mancanti.
+5. Valute: esprimi prezzo attuale, ingresso, stop loss e take profit nella STESSA valuta della quotazione del titolo fornita nei dati.
+6. Per ogni fatto cita la data più recente a cui fanno riferimento le fonti; se una data non è verificabile, scrivilo esplicitamente.
+7. Chiudi con: "Analisi informativa, non consulenza finanziaria personalizzata."`
+
+export interface SymbolPromptInput {
+  symbol: string
+  name: string
+  market: string
+  price: number | null
+  currency: string
+  changePercent: number | null
+  priceDate: string
+  referenceDate: string
+}
+
+export function buildSymbolUserPrompt(input: SymbolPromptInput): string {
+  const name = input.name && input.name !== input.symbol ? input.name : input.symbol
+  const priceLine =
+    input.price !== null && input.currency
+      ? `${input.price} ${input.currency}${input.changePercent !== null ? ` (var. 24h: ${input.changePercent >= 0 ? '+' : ''}${input.changePercent.toFixed(2)}%)` : ''}`
+      : null
+
+  return `Data di riferimento: ${input.referenceDate}
+
+Richiesta: proponi una strategia di trading a medio termine (3-9 mesi) sul titolo ${input.symbol} - ${name} (${input.market}): valore di ingresso con ordine limite (mai a mercato), stop loss e take profit (multipli se opportuno).
+
+Dati forniti (FATTI, fonte: Yahoo Finance):
+- Prezzo attuale: ${priceLine ?? 'da verificare'}${priceLine ? `, rilevato il ${input.priceDate}` : ''}
+- Orizzonte: 3-9 mesi, no leva.
+
+Istruzioni aggiuntive:
+- Usa il prezzo elencato sopra come "Prezzo attuale" e la sua valuta per tutti i livelli della strategia; se non è disponibile, dichiara il prezzo come "da verificare".
+- I livelli tecnici (ingresso, stop, take profit) vanno dedotti dalla struttura del grafico: dichiaralo esplicitamente e invita a confermarli sul grafico del broker.`
+}
+
 export interface PromptQuote {
   price: number
   changePercent: number

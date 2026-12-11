@@ -590,3 +590,8 @@ textarea:focus {
   font-size: 0.8rem;
   margin: 0.75rem 0 0.5rem;
 }
+
+/* Analisi AI per singolo titolo nella pagina Grafico */
+.symbol-analysis {
+  margin-top: 1.5rem;
+}

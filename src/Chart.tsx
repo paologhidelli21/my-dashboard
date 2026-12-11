@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Markdown from 'react-markdown'
 import {
   createChart,
   CandlestickSeries,
@@ -61,6 +62,15 @@ interface Candle {
   volume: number
 }
 
+// Analisi AI per il titolo selezionato: la più recente salvata su database
+type SymbolAnalysisState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'none' }
+  | { status: 'unconfigured' }
+  | { status: 'error' }
+  | { status: 'ready'; content: string; model: string; dataDate: string; createdAt: string }
+
 type LoadState =
   | { status: 'idle' }
   | { status: 'loading' }
@@ -110,6 +120,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
   const [state, setState] = useState<LoadState>({ status: 'idle' })
   const [indicators, setIndicators] = useState<ChartIndicatorState>(loadIndicators)
   const [reloadTick, setReloadTick] = useState(0)
+  const [analysis, setAnalysis] = useState<SymbolAnalysisState>({ status: 'idle' })
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
@@ -286,6 +297,74 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     })
   }
 
+  // Recupera l'ultima analisi salvata per il titolo (nessuna generazione automatica)
+  async function loadLatestSymbolAnalysis(target: string) {
+    setAnalysis({ status: 'loading' })
+    try {
+      const res = await fetch(`/api/markets/symbol-analysis/${encodeURIComponent(target)}`)
+      if (!res.ok) throw new Error('request failed')
+      const body = (await res.json()) as {
+        analysis?: {
+          symbol: string
+          content: string
+          model: string
+          dataDate: string
+          createdAt: string
+        } | null
+      }
+      if (body.analysis && body.analysis.symbol === target && body.analysis.content) {
+        setAnalysis({
+          status: 'ready',
+          content: body.analysis.content,
+          model: body.analysis.model ?? '',
+          dataDate: body.analysis.dataDate ?? '',
+          createdAt: body.analysis.createdAt ?? '',
+        })
+      } else {
+        setAnalysis({ status: 'none' })
+      }
+    } catch {
+      setAnalysis({ status: 'error' })
+    }
+  }
+
+  useEffect(() => {
+    if (!symbol) {
+      setAnalysis({ status: 'idle' })
+      return
+    }
+    loadLatestSymbolAnalysis(symbol)
+  }, [symbol])
+
+  // Genera una nuova analisi SOLO su richiesta esplicita e la salva su database
+  async function generateSymbolAnalysis() {
+    if (!symbol) return
+    setAnalysis({ status: 'loading' })
+    try {
+      const res = await fetch(`/api/markets/symbol-analysis/${encodeURIComponent(symbol)}`, {
+        method: 'POST',
+      })
+      if (res.status === 503) {
+        setAnalysis({ status: 'unconfigured' })
+        return
+      }
+      if (!res.ok) throw new Error('request failed')
+      const body = (await res.json()) as {
+        analysis?: { content: string; model: string; dataDate: string; createdAt: string }
+      }
+      if (!body.analysis?.content) throw new Error('invalid response')
+      setAnalysis({
+        status: 'ready',
+        content: body.analysis.content,
+        model: body.analysis.model ?? '',
+        dataDate: body.analysis.dataDate ?? '',
+        createdAt: body.analysis.createdAt ?? '',
+      })
+    } catch {
+      setAnalysis({ status: 'error' })
+    }
+  }
+
   const currentName = useMemo(
     () => watchlist.find((item) => item.symbol === symbol)?.name ?? symbol,
     [watchlist, symbol],
@@ -431,6 +510,77 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
         {state.status === 'loading' && <p className="demo-note">Caricamento del grafico…</p>}
         <div ref={containerRef} className="chart-container" />
       </div>
+
+      {symbol && (
+        <article className="card analysis symbol-analysis">
+          <div className="card-head">
+            <div>
+              <h2>Analisi di {currentName} (AI)</h2>
+              {analysis.status === 'ready' && analysis.createdAt && (
+                <p className="analysis-date">
+                  Analisi creata il{' '}
+                  {new Date(analysis.createdAt).toLocaleString('it-IT')}
+                </p>
+              )}
+              {analysis.status === 'ready' && analysis.dataDate && (
+                <p className="analysis-date">
+                  Dati del{' '}
+                  {new Date(`${analysis.dataDate}T00:00:00`).toLocaleDateString('it-IT')}{' '}
+                  (fonte: Yahoo Finance)
+                </p>
+              )}
+            </div>
+            <button
+              onClick={generateSymbolAnalysis}
+              disabled={analysis.status === 'loading'}
+            >
+              {analysis.status === 'loading'
+                ? 'Generazione…'
+                : analysis.status === 'ready'
+                  ? 'Rigenera'
+                  : 'Genera analisi'}
+            </button>
+          </div>
+          {analysis.status === 'loading' && (
+            <p className="demo-note">Generazione dell'analisi in corso… (può richiedere un minuto)</p>
+          )}
+          {analysis.status === 'none' && (
+            <p className="demo-note">
+              Nessuna analisi salvata per {symbol}: premi "Genera analisi" per crearne una.
+              Ogni analisi viene salvata su database con data di creazione e data dei dati.
+            </p>
+          )}
+          {analysis.status === 'unconfigured' && (
+            <p className="error" role="alert">
+              Analisi AI non configurata: imposta <code>MISTRAL_API_KEY</code> (e opzionalmente{' '}
+              <code>MISTRAL_MODEL</code>) nel file <code>.env</code> del server, poi riavvia.
+            </p>
+          )}
+          {analysis.status === 'error' && (
+            <p className="error" role="alert">
+              Analisi non disponibile in questo momento. Riprova con "Rigenera".
+            </p>
+          )}
+          {analysis.status === 'ready' && (
+            <>
+              <div className="markdown-body">
+                <Markdown>{analysis.content}</Markdown>
+              </div>
+              <p className="generated-at">
+                Generata il{' '}
+                {new Date(analysis.createdAt).toLocaleString('it-IT')}
+                {analysis.model ? ` con ${analysis.model}` : ''} — dati del{' '}
+                {new Date(`${analysis.dataDate}T00:00:00`).toLocaleDateString('it-IT')} —
+                salvata su database.
+              </p>
+            </>
+          )}
+          <p className="demo-note">
+            Analisi informativa, non consulenza finanziaria personalizzata. Verifica prezzi e
+            livelli sul grafico del tuo broker prima di operare.
+          </p>
+        </article>
+      )}
     </div>
   )
 }
