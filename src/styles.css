@@ -455,6 +455,21 @@ textarea:focus {
   display: inline-block;
 }
 
+.value-row {
+  font-size: 0.85rem;
+  padding: 0.1rem 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.value-pos {
+  color: #2ecc71;
+}
+
+.value-neg {
+  color: #ff6b6b;
+}
+
 .chart-wrapper {
   background: #11151f;
   border: 1px solid #2a3242;

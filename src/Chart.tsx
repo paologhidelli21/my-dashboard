@@ -291,6 +291,39 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     [watchlist, symbol],
   )
 
+  // Valori più recenti di MACD e differenza EMA50-EMA200, sempre visibili
+  const latestValues = useMemo(() => {
+    if (state.status !== 'ready') return null
+    const candles = state.candles
+    const closes = candles.map((c) => c.close)
+    const e50 = ema(closes, 50)
+    const e200 = ema(closes, 200)
+    const m = macd(closes, 21, 34, 9)
+    const lastOf = (arr: (number | null)[]): number | null => {
+      for (let i = arr.length - 1; i >= 0; i--) {
+        if (arr[i] !== null) return arr[i]
+      }
+      return null
+    }
+    const ema50 = lastOf(e50)
+    const ema200 = lastOf(e200)
+    const macdValue = lastOf(m.macdLine)
+    return {
+      macd: macdValue,
+      diff:
+        ema50 !== null && ema200 !== null ? ema50 - ema200 : null,
+      date: candles[candles.length - 1].time,
+    }
+  }, [state])
+
+  function formatSigned(value: number): string {
+    const formatted = new Intl.NumberFormat('it-IT', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Math.abs(value))
+    return `${value >= 0 ? '+' : '\u2212'}${formatted}`
+  }
+
   function renderCheckGroup(title: string, keys: { key: keyof ChartIndicatorState; label: string; color?: string }[]) {
     return (
       <div className="check-group">
@@ -368,6 +401,30 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
           { key: 'volume', label: 'Volume' },
           { key: 'macd', label: 'MACD (21, 34, 9)' },
         ])}
+        {latestValues && (
+          <div className="check-group">
+            <h3>
+              Valori recenti —{' '}
+              {new Date(latestValues.date * 1000).toLocaleDateString('it-IT')}
+            </h3>
+            {latestValues.macd !== null && (
+              <div
+                className={`value-row ${latestValues.macd >= 0 ? 'value-pos' : 'value-neg'}`}
+              >
+                MACD: {formatSigned(latestValues.macd)}{' '}
+                {latestValues.macd >= 0 ? '\u25b2 positivo' : '\u25bc negativo'}
+              </div>
+            )}
+            {latestValues.diff !== null && (
+              <div
+                className={`value-row ${latestValues.diff >= 0 ? 'value-pos' : 'value-neg'}`}
+              >
+                EMA50\u2212EMA200: {formatSigned(latestValues.diff)}{' '}
+                {latestValues.diff >= 0 ? '\u25b2 positiva' : '\u25bc negativa'}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="chart-wrapper">
