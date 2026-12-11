@@ -7,7 +7,7 @@ import {
   LineStyle,
 } from 'lightweight-charts'
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts'
-import { donchian, ema, macd } from './indicators'
+import { donchian, ema, macd } from '../shared/indicators'
 
 const INDICATORS_KEY = 'my-dashboard-chart-indicators-v1'
 const DISPLAY_DAYS = 365 // mostra l'ultimo anno (i dati restano 2 anni per Donchian 360)

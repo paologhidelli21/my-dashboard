@@ -19,6 +19,7 @@ import {
   verifyPasswordFormat,
 } from './auth'
 import { MARKETS_SYSTEM_PROMPT, buildMarketsUserPrompt } from './prompts'
+import { ema, macd } from '../shared/indicators'
 import { getWatchlist, setWatchlist, getLatestAnalysis, saveAnalysis } from './db'
 import type { WatchItem } from './db'
 import type { PromptQuote } from './prompts'
@@ -305,6 +306,67 @@ interface Candle {
 
 const candleCache = new Map<string, { expiresAt: number; candles: Candle[] }>()
 
+async function fetchCandles(symbol: string): Promise<Candle[] | null> {
+  const now = Date.now()
+  const cached = candleCache.get(symbol)
+  if (cached && cached.expiresAt > now) return cached.candles
+
+  const response = await fetch(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2y`,
+    { headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36' }, signal: AbortSignal.timeout(15_000) },
+  )
+  if (!response.ok) return null
+  const body = (await response.json()) as {
+    chart?: {
+      result?: {
+        timestamp?: number[]
+        indicators?: {
+          quote?: {
+            open?: (number | null)[]
+            high?: (number | null)[]
+            low?: (number | null)[]
+            close?: (number | null)[]
+            volume?: (number | null)[]
+          }[]
+        }
+      }[]
+    }
+  }
+  const result = body.chart?.result?.[0]
+  const quote = result?.indicators?.quote?.[0]
+  const timestamps = result?.timestamp
+  if (!result || !quote || !timestamps) return null
+
+  const candles: Candle[] = []
+  for (let i = 0; i < timestamps.length; i++) {
+    const open = quote.open?.[i]
+    const high = quote.high?.[i]
+    const low = quote.low?.[i]
+    const close = quote.close?.[i]
+    const volume = quote.volume?.[i]
+    if (
+      typeof open !== 'number' ||
+      typeof high !== 'number' ||
+      typeof low !== 'number' ||
+      typeof close !== 'number'
+    ) {
+      continue
+    }
+    candles.push({
+      time: timestamps[i],
+      open,
+      high,
+      low,
+      close,
+      volume: typeof volume === 'number' ? volume : 0,
+    })
+  }
+
+  if (candles.length === 0) return null
+  candleCache.set(symbol, { expiresAt: now + CANDLE_TTL_MS, candles })
+  return candles
+}
+
 app.get('/api/markets/candles/:symbol', requireAuth, async (req: Request, res: Response) => {
   try {
     const symbol = req.params.symbol?.trim().toUpperCase() ?? ''
@@ -312,80 +374,66 @@ app.get('/api/markets/candles/:symbol', requireAuth, async (req: Request, res: R
       res.status(400).json({ error: 'bad_request' })
       return
     }
-
-    const now = Date.now()
-    const cached = candleCache.get(symbol)
-    if (cached && cached.expiresAt > now) {
-      res.json({ candles: cached.candles })
-      return
-    }
-
-    const response = await fetch(
-      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2y`,
-      { headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36' }, signal: AbortSignal.timeout(15_000) },
-    )
-    if (!response.ok) {
+    const candles = await fetchCandles(symbol)
+    if (!candles) {
       res.status(502).json({ error: 'upstream_error' })
       return
     }
-    const body = (await response.json()) as {
-      chart?: {
-        result?: {
-          timestamp?: number[]
-          indicators?: {
-            quote?: {
-              open?: (number | null)[]
-              high?: (number | null)[]
-              low?: (number | null)[]
-              close?: (number | null)[]
-              volume?: (number | null)[]
-            }[]
-          }
-        }[]
-      }
-    }
-    const result = body.chart?.result?.[0]
-    const quote = result?.indicators?.quote?.[0]
-    const timestamps = result?.timestamp
-    if (!result || !quote || !timestamps) {
-      res.status(502).json({ error: 'upstream_error' })
-      return
-    }
-
-    const candles: Candle[] = []
-    for (let i = 0; i < timestamps.length; i++) {
-      const open = quote.open?.[i]
-      const high = quote.high?.[i]
-      const low = quote.low?.[i]
-      const close = quote.close?.[i]
-      const volume = quote.volume?.[i]
-      if (
-        typeof open !== 'number' ||
-        typeof high !== 'number' ||
-        typeof low !== 'number' ||
-        typeof close !== 'number'
-      ) {
-        continue
-      }
-      candles.push({
-        time: timestamps[i],
-        open,
-        high,
-        low,
-        close,
-        volume: typeof volume === 'number' ? volume : 0,
-      })
-    }
-
-    if (candles.length === 0) {
-      res.status(502).json({ error: 'upstream_error' })
-      return
-    }
-
-    candleCache.set(symbol, { expiresAt: now + CANDLE_TTL_MS, candles })
     res.json({ candles })
   } catch (error) {
     console.error('candles: errore durante il fetch:', error)
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
+// Ultimi valori di MACD (21,34,9) e differenza EMA50-EMA200 per ciascun simbolo
+app.get('/api/markets/indicators', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const symbolsParam = typeof req.query.symbols === 'string' ? req.query.symbols : ''
+    const symbols = symbolsParam
+      .split(',')
+      .map((symbol) => symbol.trim().toUpperCase())
+      .filter((symbol) => SYMBOL_PATTERN.test(symbol))
+    const unique = Array.from(new Set(symbols)).slice(0, MAX_SYMBOLS)
+
+    const entries = await Promise.all(
+      unique.map(async (symbol) => {
+        try {
+          const candles = await fetchCandles(symbol)
+          if (!candles || candles.length < 200) return null
+          const closes = candles.map((c) => c.close)
+          const e50 = ema(closes, 50)
+          const e200 = ema(closes, 200)
+          const m = macd(closes, 21, 34, 9)
+          const lastOf = (arr: (number | null)[]): number | null => {
+            for (let i = arr.length - 1; i >= 0; i--) {
+              if (arr[i] !== null) return arr[i]
+            }
+            return null
+          }
+          const ema50 = lastOf(e50)
+          const ema200 = lastOf(e200)
+          return [
+            symbol,
+            {
+              macd: lastOf(m.macdLine),
+              emaDiff: ema50 !== null && ema200 !== null ? ema50 - ema200 : null,
+              date: candles[candles.length - 1].time,
+            },
+          ] as const
+        } catch {
+          return null
+        }
+      }),
+    )
+
+    const indicators: Record<string, { macd: number | null; emaDiff: number | null; date: number }> = {}
+    for (const entry of entries) {
+      if (entry) indicators[entry[0]] = entry[1]
+    }
+    res.json({ indicators })
+  } catch (error) {
+    console.error('indicators: errore durante il calcolo:', error)
     res.status(500).json({ error: 'server_error' })
   }
 })

@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import Markdown from 'react-markdown'
+import type { Components } from 'react-markdown'
 
 // Chiave legacy: la vecchia watchlist locale viene migrata sul server al primo
 // avvio e tenuta come backup (utile se il database viene ricreato, es. redeploy).
 const LEGACY_MARKETS_KEY = 'my-dashboard-markets-v2'
 const REFRESH_MS = 60_000
+
+type SortKey = 'name' | 'symbol' | 'price' | 'change' | 'macd' | 'emaDiff'
 
 export interface WatchItem {
   name: string
@@ -71,8 +74,13 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
   const [watchStatus, setWatchStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [watchError, setWatchError] = useState(false)
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
+  const [indicators, setIndicators] = useState<
+    Record<string, { macd: number | null; emaDiff: number | null; date: number }>
+  >({})
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [refreshTick, setRefreshTick] = useState(0)
+  const [sortKey, setSortKey] = useState<SortKey | null>(null)
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
   const [analysis, setAnalysis] = useState<AnalysisState>({ status: 'loading' })
   const [name, setName] = useState('')
   const [symbol, setSymbol] = useState('')
@@ -115,6 +123,83 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
       cancelled = true
     }
   }, [])
+
+  // Ultimi valori MACD / EMA50-EMA200 per i simboli della watchlist
+  useEffect(() => {
+    if (watchStatus !== 'ready') return
+    if (!symbolsParam) return
+    let cancelled = false
+
+    async function loadIndicators() {
+      try {
+        const res = await fetch(`/api/markets/indicators?symbols=${encodeURIComponent(symbolsParam)}`)
+        if (!res.ok) throw new Error('request failed')
+        const body = (await res.json()) as {
+          indicators?: Record<string, { macd: number | null; emaDiff: number | null; date: number }>
+        }
+        if (!cancelled) setIndicators(body.indicators ?? {})
+      } catch {
+        // indicatori non critici: in caso di errore restano i valori precedenti
+      }
+    }
+
+    loadIndicators()
+    return () => {
+      cancelled = true
+    }
+  }, [watchStatus, symbolsParam, refreshTick])
+
+  // Ordinamento della tabella (visualizzazione; l'ordine salvato non cambia)
+  const sortedItems = useMemo(() => {
+    if (!sortKey) return items
+    const dir = sortDir === 'asc' ? 1 : -1
+    const valueOf = (item: WatchItem): string | number => {
+      const quote = quotes[item.symbol]
+      const ind = indicators[item.symbol]
+      switch (sortKey) {
+        case 'name':
+          return item.name.toLowerCase()
+        case 'symbol':
+          return item.symbol
+        case 'price':
+          return quote?.price ?? Number.NEGATIVE_INFINITY
+        case 'change':
+          return quote?.changePercent ?? Number.NEGATIVE_INFINITY
+        case 'macd':
+          return ind?.macd ?? Number.NEGATIVE_INFINITY
+        case 'emaDiff':
+          return ind?.emaDiff ?? Number.NEGATIVE_INFINITY
+      }
+    }
+    return [...items].sort((a, b) => {
+      const va = valueOf(a)
+      const vb = valueOf(b)
+      if (typeof va === 'string' && typeof vb === 'string') {
+        return va.localeCompare(vb) * dir
+      }
+      return ((va as number) - (vb as number)) * dir
+    })
+  }, [items, quotes, indicators, sortKey, sortDir])
+
+  function toggleSort(key: SortKey) {
+    if (sortKey !== key) {
+      setSortKey(key)
+      setSortDir('asc')
+    } else if (sortDir === 'asc') {
+      setSortDir('desc')
+    } else {
+      setSortKey(null)
+      setSortDir('asc')
+    }
+  }
+
+  function formatSigned(value: number): string {
+    const formatted = new Intl.NumberFormat('it-IT', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Math.abs(value))
+    return `${value >= 0 ? '+' : '\u2212'}${formatted}`
+  }
 
   // Salva la lista sul server; in caso di errore torna allo stato precedente.
   async function persistWatchlist(next: WatchItem[]) {
@@ -225,6 +310,39 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
     }
   }
 
+  // Aggiunge un titolo dall'analisi alla watchlist (nome = simbolo, modificabile dopo)
+  async function addSymbolToWatchlist(ticker: string) {
+    const cleanSymbol = ticker.trim().toUpperCase()
+    if (!cleanSymbol || items.some((item) => item.symbol === cleanSymbol)) return
+    await persistWatchlist([...items, { name: cleanSymbol, symbol: cleanSymbol }])
+  }
+
+  // I ticker tra backtick nell'analisi diventano pulsanti "aggiungi alla watchlist"
+  const markdownComponents: Components = {
+    code({ children }) {
+      const token = String(children ?? '').trim().toUpperCase()
+      if (!/^[A-Z0-9.\-=^]{1,12}$/.test(token)) {
+        return <code>{children}</code>
+      }
+      const already = items.some((item) => item.symbol === token)
+      return (
+        <button
+          className={`ticker-btn ${already ? 'in-list' : ''}`}
+          title={
+            already
+              ? `${token} è già nella watchlist`
+              : `Aggiungi ${token} alla watchlist`
+          }
+          onClick={() => addSymbolToWatchlist(token)}
+          disabled={already}
+        >
+          {token}
+          {already ? ' ✓' : ' +'}
+        </button>
+      )
+    },
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const cleanSymbol = symbol.trim().toUpperCase()
@@ -306,8 +424,11 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
           {analysis.status === 'ready' && (
             <>
               <div className="markdown-body">
-                <Markdown>{analysis.content}</Markdown>
+                <Markdown components={markdownComponents}>{analysis.content}</Markdown>
               </div>
+              <p className="demo-note">
+                Suggerimento: clicca su un ticker per aggiungerlo alla watchlist.
+              </p>
               <p className="generated-at">
                 Generata il{' '}
                 {new Date(analysis.createdAt).toLocaleString('it-IT')}
@@ -335,17 +456,37 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
           <table className="market-table">
             <thead>
               <tr>
-                <th>Strumento</th>
-                <th className="num">Prezzo</th>
-                <th className="num">Var. 24h</th>
+                {(
+                  [
+                    ['name', 'Strumento', ''],
+                    ['price', 'Prezzo', 'num'],
+                    ['change', 'Var. 24h', 'num'],
+                    ['macd', 'MACD', 'num'],
+                    ['emaDiff', 'EMA 50/200', 'num'],
+                  ] as const
+                ).map(([key, label, extraClass]) => (
+                  <th key={key} className={extraClass}>
+                    <button
+                      className={`th-sort ${sortKey === key ? 'sorted' : ''}`}
+                      onClick={() => toggleSort(key as SortKey)}
+                      title={`Ordina per ${label}`}
+                    >
+                      {label}
+                      <span className="sort-arrow" aria-hidden="true">
+                        {sortKey === key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
+                      </span>
+                    </button>
+                  </th>
+                ))}
                 <th aria-label="Rimuovi" />
               </tr>
             </thead>
             <tbody>
-              {items.map((item, index) => {
+              {sortedItems.map((item) => {
                 const quote = quotes[item.symbol]
+                const ind = indicators[item.symbol]
                 return (
-                  <tr key={`${item.symbol}-${index}`}>
+                  <tr key={item.symbol}>
                     <td>
                       <button
                         className="link-symbol"
@@ -363,12 +504,36 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                         ? `${quote.changePercent >= 0 ? '▲' : '▼'} ${Math.abs(quote.changePercent).toFixed(2)}%`
                         : '—'}
                     </td>
+                    <td
+                      className={`num ${
+                        ind?.macd !== null && ind?.macd !== undefined
+                          ? ind.macd >= 0
+                            ? 'value-pos'
+                            : 'value-neg'
+                          : ''
+                      }`}
+                      title={ind ? `Dati al ${new Date(ind.date * 1000).toLocaleDateString('it-IT')}` : undefined}
+                    >
+                      {ind?.macd !== null && ind?.macd !== undefined ? formatSigned(ind.macd) : '—'}
+                    </td>
+                    <td
+                      className={`num ${
+                        ind?.emaDiff !== null && ind?.emaDiff !== undefined
+                          ? ind.emaDiff >= 0
+                            ? 'value-pos'
+                            : 'value-neg'
+                          : ''
+                      }`}
+                      title={ind ? `Dati al ${new Date(ind.date * 1000).toLocaleDateString('it-IT')}` : undefined}
+                    >
+                      {ind?.emaDiff !== null && ind?.emaDiff !== undefined ? formatSigned(ind.emaDiff) : '—'}
+                    </td>
                     <td className="num">
                       <button
                         className="link-remove"
                         aria-label={`Rimuovi ${item.name}`}
                         onClick={() =>
-                          persistWatchlist(items.filter((_, i) => i !== index))
+                          persistWatchlist(items.filter((i) => i.symbol !== item.symbol))
                         }
                       >
                         ×

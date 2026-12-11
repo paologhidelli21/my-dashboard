@@ -406,6 +406,52 @@ textarea:focus {
   text-align: left;
 }
 
+.th-sort {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #8b93a7;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+
+.th-sort:hover {
+  color: #c6cddd;
+}
+
+.th-sort.sorted {
+  color: #f5a623;
+}
+
+.sort-arrow {
+  font-size: 0.7em;
+}
+
+.ticker-btn {
+  background: #1c2230;
+  color: #4aa3ff;
+  border: 1px solid #2a3242;
+  border-radius: 6px;
+  padding: 0.05rem 0.4rem;
+  font: inherit;
+  font-size: 0.9em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ticker-btn:hover {
+  border-color: #4aa3ff;
+}
+
+.ticker-btn.in-list {
+  color: #2ecc71;
+  cursor: default;
+  opacity: 0.85;
+}
+
 .link-symbol:hover .symbol {
   text-decoration: underline;
 }

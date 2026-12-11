@@ -112,6 +112,13 @@ esiste, perché i dati vivono fuori dal server.
 
 ## Grafico a candele
 
+La tabella watchlist include anche gli ultimi valori di **MACD (21, 34, 9)** e
+**differenza EMA50−EMA200** per ciascun titolo (verde/positivo, rosso/negativo,
+via `GET /api/markets/indicators`, stessi calcoli del grafico). Le colonne
+della tabella sono **ordinabili** cliccando l'intestazione (un click crescente,
+due decrescente, tre torna all'ordine salvato). Nell'analisi AI i ticker sono
+cliccabili: un click aggiunge il titolo alla watchlist se assente.
+
 La sezione **Grafico** mostra le candele giornaliere (ultimo anno) del titolo
 selezionato dalla watchlist (clic sul titolo, oppure menu a tendina). Dati
 OHLCV da Yahoo Finance via route protetta `GET /api/markets/candles/:symbol`

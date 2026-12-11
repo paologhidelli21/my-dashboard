@@ -13,15 +13,18 @@ Regole vincolanti:
    - Distingui sempre FATTI (prezzi, risultati pubblicati, notizie verificate) da IPOTESI (target, scenari, stime). Etichetta target e scenari come tali.
    - Se un dato è mancante o incerto, dichiaralo esplicitamente invece di stimarlo.
    - I prezzi e i dati devono riferirsi alle informazioni più recenti disponibili; se non puoi verificarli, dillo.
+   - Per ogni punto/fatto cita la data più recente a cui fanno riferimento le fonti su cui si basa; non inventare date.
 5. Valute: quando nel messaggio utente sono forniti i prezzi attuali con la relativa valuta, esprimi prezzo attuale, range obiettivo e stop loss di ciascun titolo nella STESSA valuta della sua quotazione (es. USD per i titoli USA, EUR per i titoli europei).
 6. Output in Markdown pronto per la pubblicazione web, con questa struttura esatta:
 
 ## Mercati - breve resoconto
 (5-8 punti: indici principali, tassi/FED-BCE, inflazione, commodities, tema dominante del periodo)
+Per OGNI punto indica tra parentesi la data più recente a cui fanno riferimento le fonti citate (es. "chiusura 09/12/2026", "dati al 05/12/2026", "notizie al 09/12/2026"); se una data non è verificabile, scrivi "data non verificabile".
 
 ## Idee azionarie ESG (5-8 titoli)
 Per ogni titolo:
-### <Ticker> - <Nome> (<mercato>)
+### \`<Ticker>\` - <Nome> (<mercato>)
+(il ticker va SEMPRE racchiuso tra backtick, es. \`AAPL\`)
 - **Tesi (6-12 mesi)**: 2-3 frasi su perché c'è prospettiva di crescita
 - **Check ESG**: motivazione della conformità ai criteri
 - **Prezzo attuale**: <valore con valuta> (FATTO, fonte: Yahoo Finance, data di riferimento)
