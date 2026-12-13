@@ -625,3 +625,23 @@ textarea:focus {
 .symbol-analysis {
   margin-top: 1.5rem;
 }
+
+/* Link dal sottotitolo di Mercati alla sezione Watchlist della stessa pagina */
+html {
+  scroll-behavior: smooth;
+}
+
+.jump-link {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dashed #4aa3ff;
+}
+
+.jump-link:hover,
+.jump-link:focus-visible {
+  color: #4aa3ff;
+}
+
+#watchlist {
+  scroll-margin-top: 1rem;
+}

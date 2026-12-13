@@ -369,7 +369,11 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
       <header className="topbar">
         <div>
           <h1>Mercati</h1>
-          <p className="date">La tua watchlist — prezzi live</p>
+          <p className="date">
+            <a className="jump-link" href="#watchlist" title="Vai alla watchlist">
+              La tua watchlist — prezzi live
+            </a>
+          </p>
         </div>
         <div className="topbar-right">
           <button onClick={() => setRefreshTick((tick) => tick + 1)}>
@@ -450,7 +454,7 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
           </p>
         </article>
 
-        <article className="card">
+        <article className="card" id="watchlist">
           <h2>Watchlist</h2>
           <p className="demo-note">
             Titoli azionari popolari su eToro — prezzi da Yahoo Finance, aggiornati ogni minuto.
