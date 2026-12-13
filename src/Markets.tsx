@@ -125,7 +125,7 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
     }
   }, [])
 
-  // Ultimi valori MACD / EMA50-EMA200 per i simboli della watchlist
+  // Ultimi valori di istogramma MACD / EMA50-EMA200 per i simboli della watchlist
   useEffect(() => {
     if (watchStatus !== 'ready') return
     if (!symbolsParam) return
@@ -469,7 +469,7 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                     ['name', 'Strumento', ''],
                     ['price', 'Prezzo', 'num'],
                     ['change', 'Var. 24h', 'num'],
-                    ['macd', 'MACD', 'num'],
+                    ['macd', 'Ist. MACD', 'num'],
                     ['emaDiff', 'EMA 50/200', 'num'],
                   ] as const
                 ).map(([key, label, extraClass]) => (

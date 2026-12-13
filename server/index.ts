@@ -441,7 +441,7 @@ app.get('/api/markets/candles/:symbol', requireAuth, async (req: Request, res: R
   }
 })
 
-// Ultimi valori di MACD (21,34,9) e differenza EMA50-EMA200 per ciascun simbolo
+// Ultimi valori dell'istogramma MACD (21,34,9) e differenza EMA50-EMA200 per ciascun simbolo
 app.get('/api/markets/indicators', requireAuth, async (req: Request, res: Response) => {
   try {
     const symbolsParam = typeof req.query.symbols === 'string' ? req.query.symbols : ''
@@ -471,7 +471,7 @@ app.get('/api/markets/indicators', requireAuth, async (req: Request, res: Respon
           return [
             symbol,
             {
-              macd: lastOf(m.macdLine),
+              macd: lastOf(m.histogram),
               emaDiff: ema50 !== null && ema200 !== null ? ema50 - ema200 : null,
               date: candles[candles.length - 1].time,
             },

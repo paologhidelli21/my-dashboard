@@ -371,7 +371,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     [watchlist, symbol],
   )
 
-  // Valori più recenti di MACD e differenza EMA50-EMA200, sempre visibili
+  // Valori più recenti di istogramma MACD e differenza EMA50-EMA200, sempre visibili
   const latestValues = useMemo(() => {
     if (state.status !== 'ready') return null
     const candles = state.candles
@@ -387,7 +387,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     }
     const ema50 = lastOf(e50)
     const ema200 = lastOf(e200)
-    const macdValue = lastOf(m.macdLine)
+    const macdValue = lastOf(m.histogram)
     return {
       macd: macdValue,
       diff:
@@ -491,7 +491,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
               <div
                 className={`value-row ${latestValues.macd >= 0 ? 'value-pos' : 'value-neg'}`}
               >
-                MACD: {formatSigned(latestValues.macd)}{' '}
+                Istogramma MACD: {formatSigned(latestValues.macd)}{' '}
                 {latestValues.macd >= 0 ? '\u25b2 positivo' : '\u25bc negativo'}
               </div>
             )}
