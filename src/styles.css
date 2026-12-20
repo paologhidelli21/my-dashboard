@@ -476,6 +476,24 @@ textarea:focus {
   margin-bottom: 0.75rem;
 }
 
+/* Sezione "Valori recenti" dedicata, sopra la selezione degli indicatori */
+.recent-values .value-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.12rem 0;
+}
+
+.recent-values .check-swatch {
+  flex: none;
+  width: 1.1rem;
+  height: 0.25rem;
+}
+
+.recent-values strong {
+  color: #fff;
+}
+
 .check-group {
   display: flex;
   flex-direction: column;

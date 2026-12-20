@@ -371,14 +371,19 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     [watchlist, symbol],
   )
 
-  // Valori più recenti di istogramma MACD e differenza EMA50-EMA200, sempre visibili
+  // Valori recenti del titolo (prezzo, Donchian, istogramma MACD, EMA), sempre visibili
   const latestValues = useMemo(() => {
     if (state.status !== 'ready') return null
     const candles = state.candles
     const closes = candles.map((c) => c.close)
+    const highs = candles.map((c) => c.high)
+    const lows = candles.map((c) => c.low)
     const e50 = ema(closes, 50)
     const e200 = ema(closes, 200)
     const m = macd(closes, 21, 34, 9)
+    const dc5 = donchian(highs, lows, 5)
+    const dc180 = donchian(highs, lows, 180)
+    const dc360 = donchian(highs, lows, 360)
     const lastOf = (arr: (number | null)[]): number | null => {
       for (let i = arr.length - 1; i >= 0; i--) {
         if (arr[i] !== null) return arr[i]
@@ -389,6 +394,10 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     const ema200 = lastOf(e200)
     const macdValue = lastOf(m.histogram)
     return {
+      price: candles[candles.length - 1].close,
+      dc5Lower: lastOf(dc5.lower),
+      dc180Upper: lastOf(dc180.upper),
+      dc360Upper: lastOf(dc360.upper),
       macd: macdValue,
       diff:
         ema50 !== null && ema200 !== null ? ema50 - ema200 : null,
@@ -402,6 +411,13 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
       maximumFractionDigits: 2,
     }).format(Math.abs(value))
     return `${value >= 0 ? '+' : '\u2212'}${formatted}`
+  }
+
+  function formatPrice(value: number): string {
+    return new Intl.NumberFormat('it-IT', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value)
   }
 
   function renderCheckGroup(title: string, keys: { key: keyof ChartIndicatorState; label: string; color?: string }[]) {
@@ -460,6 +476,63 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
         </p>
       )}
 
+      {latestValues && (
+        <section className="chart-indicators recent-values">
+          <div className="check-group">
+            <h3>
+              Valori recenti —{' '}
+              {new Date(latestValues.date * 1000).toLocaleDateString('it-IT')}
+            </h3>
+            <div className="value-row">
+              <span className="check-swatch" style={{ background: '#c6cddd' }} />
+              <span className="check-label">
+                Prezzo attuale: <strong>{formatPrice(latestValues.price)}</strong>
+              </span>
+            </div>
+            {latestValues.dc5Lower !== null && (
+              <div className="value-row">
+                <span className="check-swatch" style={{ background: DONCHIAN_COLORS[5].down }} />
+                <span className="check-label">
+                  DC 5 inferiore: {formatPrice(latestValues.dc5Lower)}
+                </span>
+              </div>
+            )}
+            {latestValues.dc180Upper !== null && (
+              <div className="value-row">
+                <span className="check-swatch" style={{ background: DONCHIAN_COLORS[180].up }} />
+                <span className="check-label">
+                  DC 180 superiore: {formatPrice(latestValues.dc180Upper)}
+                </span>
+              </div>
+            )}
+            {latestValues.dc360Upper !== null && (
+              <div className="value-row">
+                <span className="check-swatch" style={{ background: DONCHIAN_COLORS[360].up }} />
+                <span className="check-label">
+                  DC 360 superiore: {formatPrice(latestValues.dc360Upper)}
+                </span>
+              </div>
+            )}
+            {latestValues.macd !== null && (
+              <div
+                className={`value-row ${latestValues.macd >= 0 ? 'value-pos' : 'value-neg'}`}
+              >
+                Istogramma MACD: {formatSigned(latestValues.macd)}{' '}
+                {latestValues.macd >= 0 ? '\u25b2 positivo' : '\u25bc negativo'}
+              </div>
+            )}
+            {latestValues.diff !== null && (
+              <div
+                className={`value-row ${latestValues.diff >= 0 ? 'value-pos' : 'value-neg'}`}
+              >
+                EMA50−EMA200: {formatSigned(latestValues.diff)}{' '}
+                {latestValues.diff >= 0 ? '\u25b2 positiva' : '\u25bc negativa'}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
       <div className="chart-indicators">
         {renderCheckGroup('Medie mobili', [
           { key: 'ema50', label: 'EMA 50', color: '#f5a623' },
@@ -481,30 +554,6 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
           { key: 'volume', label: 'Volume' },
           { key: 'macd', label: 'MACD (21, 34, 9)' },
         ])}
-        {latestValues && (
-          <div className="check-group">
-            <h3>
-              Valori recenti —{' '}
-              {new Date(latestValues.date * 1000).toLocaleDateString('it-IT')}
-            </h3>
-            {latestValues.macd !== null && (
-              <div
-                className={`value-row ${latestValues.macd >= 0 ? 'value-pos' : 'value-neg'}`}
-              >
-                Istogramma MACD: {formatSigned(latestValues.macd)}{' '}
-                {latestValues.macd >= 0 ? '\u25b2 positivo' : '\u25bc negativo'}
-              </div>
-            )}
-            {latestValues.diff !== null && (
-              <div
-                className={`value-row ${latestValues.diff >= 0 ? 'value-pos' : 'value-neg'}`}
-              >
-                EMA50\u2212EMA200: {formatSigned(latestValues.diff)}{' '}
-                {latestValues.diff >= 0 ? '\u25b2 positiva' : '\u25bc negativa'}
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       <div className="chart-wrapper">
