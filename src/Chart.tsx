@@ -95,6 +95,8 @@ interface SeriesRefs {
   volume?: ISeriesApi<'Histogram'>
   garchHist?: ISeriesApi<'Line'>
   garchForecast?: ISeriesApi<'Line'>
+  garchBandUpper?: ISeriesApi<'Line'>
+  garchBandLower?: ISeriesApi<'Line'>
   macdLine?: ISeriesApi<'Line'>
   signalLine?: ISeriesApi<'Line'>
   histogram?: ISeriesApi<'Histogram'>
@@ -309,6 +311,52 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
       ]
       forecastSeries.setData(forecastData)
       refs.garchForecast = forecastSeries
+
+      // Cono di previsione al 95% sul grafico dei prezzi: partendo dall'ultima
+      // chiusura, la deviazione standard cumulata dei rendimenti previsti dal
+      // GARCH definisce il bordo superiore/inferiore (log-return ±1,96·σ_cum).
+      const ANNUAL = Math.sqrt(252)
+      const lastClose = candles[candles.length - 1].close
+      let cumVar = 0
+      let bandTime = candles[candles.length - 1].time
+      const bandUpper: { time: UTCTimestamp; value: number }[] = [
+        { time: bandTime as UTCTimestamp, value: lastClose },
+      ]
+      const bandLower: { time: UTCTimestamp; value: number }[] = [
+        { time: bandTime as UTCTimestamp, value: lastClose },
+      ]
+      for (const f of garchInfo.forecast) {
+        cumVar += (f.volAnnual / ANNUAL) ** 2
+        const sigmaCumPct = Math.sqrt(cumVar)
+        do {
+          bandTime += 24 * 60 * 60
+        } while (
+          new Date(bandTime * 1000).getUTCDay() === 0 ||
+          new Date(bandTime * 1000).getUTCDay() === 6
+        )
+        bandUpper.push({
+          time: bandTime as UTCTimestamp,
+          value: lastClose * Math.exp((1.96 * sigmaCumPct) / 100),
+        })
+        bandLower.push({
+          time: bandTime as UTCTimestamp,
+          value: lastClose * Math.exp((-1.96 * sigmaCumPct) / 100),
+        })
+      }
+      const bandOptions = {
+        color: 'rgba(181,140,255,0.75)',
+        lineWidth: 1 as const,
+        lineStyle: LineStyle.Dotted,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+      }
+      const upperSeries = chart.addSeries(LineSeries, bandOptions, 0)
+      upperSeries.setData(bandUpper)
+      const lowerSeries = chart.addSeries(LineSeries, bandOptions, 0)
+      lowerSeries.setData(bandLower)
+      refs.garchBandUpper = upperSeries
+      refs.garchBandLower = lowerSeries
     }
 
     const panes = chart.panes()
@@ -332,7 +380,12 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     for (const [key, series] of Object.entries(refs)) {
       if (!series) continue
       const indicatorKey =
-        key === 'garchHist' || key === 'garchForecast' ? 'garch' : (key as keyof ChartIndicatorState)
+        key === 'garchHist' ||
+        key === 'garchForecast' ||
+        key === 'garchBandUpper' ||
+        key === 'garchBandLower'
+          ? 'garch'
+          : (key as keyof ChartIndicatorState)
       const visible = indicators[indicatorKey] ?? true
       series.applyOptions({ visible })
     }
@@ -583,6 +636,14 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
                 <span className="check-swatch" style={{ background: '#b58cff' }} />
                 <span className="check-label">
                   Previsione GARCH (30 gg): {garchInfo.forecast[29].volAnnual.toFixed(1)}% ann.
+                </span>
+              </div>
+            )}
+            {garchInfo && garchInfo.band30 && (
+              <div className="value-row">
+                <span className="check-swatch" style={{ background: '#b58cff' }} />
+                <span className="check-label">
+                  Intervallo 95% (30 gg): {formatPrice(garchInfo.band30.lower)} – {formatPrice(garchInfo.band30.upper)}
                 </span>
               </div>
             )}

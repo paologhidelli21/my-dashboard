@@ -116,9 +116,13 @@ Il grafico include anche un pannello dedicato alla **volatilità secondo il
 modello GARCH(1,1)**, stimato per massima verosimiglianza sui rendimenti
 giornalieri (ultimi 2 anni, `shared/garch.ts`): linea storica della volatilità
 condizionale annualizzata e **previsione tratteggiata a 30 giorni di borsa**
-(proiezione ricorsiva `σ² = ω + (α+β)·σ²`). La spunta "Volatilità GARCH (1,1)"
-mostra/nasconde il pannello; nella sezione "Valori recenti" compaiono la
-volatilità attuale e quella prevista a 30 giorni (% annua).
+(proiezione ricorsiva `σ² = ω + (α+β)·σ²`). Sul **grafico dei prezzi** è
+disegnato anche l'**intervallo di previsione al 95%** (due linee punteggiate
+viola, `±1,96·σ cumulata` in scala logaritmica a partire dall'ultima chiusura).
+La spunta "Volatilità GARCH (1,1)"
+mostra/nasconde pannello e intervallo; nella sezione "Valori recenti" compaiono
+la volatilità attuale, quella prevista a 30 giorni (% annua) e l'intervallo
+di prezzo al 95% a 30 giorni.
 
 La tabella watchlist include anche gli ultimi valori di **istogramma MACD
 (21, 34, 9)**, **differenza EMA50−EMA200** e **giorni dall'ultimo cambio di

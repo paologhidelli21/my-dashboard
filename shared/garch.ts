@@ -27,6 +27,8 @@ export interface GarchResult {
   hist: (number | null)[]
   /** Previsione di volatilità annualizzata (%) per i prossimi `horizon` giorni di borsa */
   forecast: { day: number; volAnnual: number }[]
+  /** Intervallo di previsione al 95% del prezzo a fine orizzonte (±1,96·σ cumulata, log-return) */
+  band30: { lower: number; upper: number } | null
 }
 
 interface Point {
@@ -149,10 +151,25 @@ export function fitGarch(closes: number[], horizon = GARCH_HORIZON_DAYS): GarchR
 
   let s = fit.sigma2[fit.sigma2.length - 1]
   const forecast: GarchResult['forecast'] = []
+  let cumVar = 0
   for (let h = 1; h <= horizon; h++) {
     s = fit.omega + persistence * s
-    forecast.push({ day: h, volAnnual: Math.sqrt(Math.max(s, 0)) * ANNUALIZATION })
+    const sigmaDaily = Math.sqrt(Math.max(s, 0))
+    cumVar += sigmaDaily * sigmaDaily
+    forecast.push({ day: h, volAnnual: sigmaDaily * ANNUALIZATION })
   }
+
+  // Intervallo di previsione al 95% del prezzo a fine orizzonte:
+  // deviazione standard cumulata dei rendimenti previsti (drift nullo).
+  const lastClose = closes[closes.length - 1]
+  const sigmaCumPct = Math.sqrt(cumVar)
+  const band30: GarchResult['band30'] =
+    lastClose > 0
+      ? {
+          lower: lastClose * Math.exp((-1.96 * sigmaCumPct) / 100),
+          upper: lastClose * Math.exp((1.96 * sigmaCumPct) / 100),
+        }
+      : null
 
   return {
     omega: fit.omega,
@@ -162,5 +179,6 @@ export function fitGarch(closes: number[], horizon = GARCH_HORIZON_DAYS): GarchR
     longRunVolAnnual: longRunDaily * ANNUALIZATION,
     hist,
     forecast,
+    band30,
   }
 }
