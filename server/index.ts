@@ -468,11 +468,30 @@ app.get('/api/markets/indicators', requireAuth, async (req: Request, res: Respon
           }
           const ema50 = lastOf(e50)
           const ema200 = lastOf(e200)
+
+          // Giorni dall'ultimo cambio di segno dell'istogramma MACD:
+          // si risale la serie finché il segno resta uguale a quello attuale.
+          const hist = m.histogram
+          const lastHist = lastOf(hist)
+          let histDays: number | null = null
+          if (lastHist !== null) {
+            const signOf = (value: number): number => (value >= 0 ? 1 : -1)
+            const currentSign = signOf(lastHist)
+            let i = hist.length - 1
+            while (i > 0) {
+              const prev = hist[i - 1]
+              if (prev === null || signOf(prev) !== currentSign) break
+              i--
+            }
+            histDays = hist.length - 1 - i
+          }
+
           return [
             symbol,
             {
-              macd: lastOf(m.histogram),
+              macd: lastHist,
               emaDiff: ema50 !== null && ema200 !== null ? ema50 - ema200 : null,
+              histDays,
               date: candles[candles.length - 1].time,
             },
           ] as const
@@ -482,7 +501,10 @@ app.get('/api/markets/indicators', requireAuth, async (req: Request, res: Respon
       }),
     )
 
-    const indicators: Record<string, { macd: number | null; emaDiff: number | null; date: number }> = {}
+    const indicators: Record<
+      string,
+      { macd: number | null; emaDiff: number | null; histDays: number | null; date: number }
+    > = {}
     for (const entry of entries) {
       if (entry) indicators[entry[0]] = entry[1]
     }

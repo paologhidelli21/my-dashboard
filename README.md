@@ -112,12 +112,15 @@ esiste, perché i dati vivono fuori dal server.
 
 ## Grafico a candele
 
-La tabella watchlist include anche gli ultimi valori di **MACD (21, 34, 9)** e
-**differenza EMA50−EMA200** per ciascun titolo (verde/positivo, rosso/negativo,
+La tabella watchlist include anche gli ultimi valori di **istogramma MACD
+(21, 34, 9)**, **differenza EMA50−EMA200** e **giorni dall'ultimo cambio di
+segno dell'istogramma MACD** per ciascun titolo (verde/positivo, rosso/negativo,
 via `GET /api/markets/indicators`, stessi calcoli del grafico). Le colonne
 della tabella sono **ordinabili** cliccando l'intestazione (un click crescente,
-due decrescente, tre torna all'ordine salvato). Nell'analisi AI i ticker sono
-cliccabili: un click aggiunge il titolo alla watchlist se assente.
+due decrescente, tre torna all'ordine salvato) e **l'ultimo ordinamento usato
+viene ricordato** al prossimo accesso (salvato in `localStorage`). Nell'analisi
+AI i ticker sono cliccabili: un click aggiunge il titolo alla watchlist se
+assente.
 
 La sezione **Grafico** mostra le candele giornaliere (ultimo anno) del titolo
 selezionato dalla watchlist (clic sul titolo, oppure menu a tendina). Dati
@@ -152,12 +155,18 @@ prompt i **prezzi live di Yahoo Finance** (la stessa fonte della watchlist):
 il modello è istruito a usare esclusivamente quelle quotazioni e a esprimere
 prezzi, target e stop loss nella **stessa valuta** di ciascun titolo.
 
-**Non viene generata automaticamente**: aprendo la pagina la dashboard mostra
-la più recente analisi **salvata su database** (con data di creazione e
-modello); una nuova analisi viene creata solo premendo il pulsante
-"Genera analisi"/"Rigenera" (route `POST /api/markets/analysis`). Ogni
+**Rigenerazione automatica dopo 7 giorni**: aprendo la pagina la dashboard
+mostra la più recente analisi **salvata su database** (con data di creazione e
+modello); se è più vecchia di **7 giorni** viene rigenerata automaticamente
+(route `POST /api/markets/analysis`). Una nuova analisi può comunque essere
+creata in qualunque momento col pulsante "Genera analisi"/"Rigenera". Ogni
 analisi generata viene **salvata su database** insieme ai simboli usati: la
 tabella `market_analyses` conserva lo storico completo.
+
+Il prompt riceve l'**elenco dei titoli già presenti nella watchlist** e chiede
+di proporre preferibilmente titoli **non presenti**, sempre conformi alle
+esclusioni ESG dure e prediligendo la **diversificazione** per settore e area
+geografica (ogni proposta è etichettata NUOVO o GIÀ IN WATCHLIST).
 
 Tabella da creare nello SQL Editor di Supabase (una sola volta):
 

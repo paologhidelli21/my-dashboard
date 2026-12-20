@@ -8,8 +8,37 @@ import remarkGfm from 'remark-gfm'
 // avvio e tenuta come backup (utile se il database viene ricreato, es. redeploy).
 const LEGACY_MARKETS_KEY = 'my-dashboard-markets-v2'
 const REFRESH_MS = 60_000
+// L'analisi più vecchia di 7 giorni viene rigenerata automaticamente all'apertura
+const ANALYSIS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+// Ultimo ordinamento usato per la tabella watchlist (persistito in localStorage)
+const SORT_PREF_KEY = 'my-dashboard-watchlist-sort-v1'
 
-type SortKey = 'name' | 'symbol' | 'price' | 'change' | 'macd' | 'emaDiff'
+type SortKey = 'name' | 'symbol' | 'price' | 'change' | 'macd' | 'emaDiff' | 'histDays'
+
+const SORT_KEYS: SortKey[] = ['name', 'symbol', 'price', 'change', 'macd', 'emaDiff', 'histDays']
+
+function loadSortPref(): { key: SortKey | null; dir: 'asc' | 'desc' } {
+  try {
+    const raw = localStorage.getItem(SORT_PREF_KEY)
+    if (!raw) return { key: null, dir: 'asc' }
+    const parsed = JSON.parse(raw) as { key?: unknown; dir?: unknown }
+    const key =
+      typeof parsed.key === 'string' && SORT_KEYS.includes(parsed.key as SortKey)
+        ? (parsed.key as SortKey)
+        : null
+    return { key, dir: parsed.dir === 'desc' ? 'desc' : 'asc' }
+  } catch {
+    return { key: null, dir: 'asc' }
+  }
+}
+
+function persistSort(key: SortKey | null, dir: 'asc' | 'desc'): void {
+  try {
+    localStorage.setItem(SORT_PREF_KEY, JSON.stringify({ key, dir }))
+  } catch {
+    // localStorage non disponibile: si ignora
+  }
+}
 
 export interface WatchItem {
   name: string
@@ -76,12 +105,16 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
   const [watchError, setWatchError] = useState(false)
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [indicators, setIndicators] = useState<
-    Record<string, { macd: number | null; emaDiff: number | null; date: number }>
+    Record<
+      string,
+      { macd: number | null; emaDiff: number | null; histDays: number | null; date: number }
+    >
   >({})
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [refreshTick, setRefreshTick] = useState(0)
-  const [sortKey, setSortKey] = useState<SortKey | null>(null)
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
+  // L'ordinamento riprende dall'ultima scelta (persistito in localStorage)
+  const [sortKey, setSortKey] = useState<SortKey | null>(() => loadSortPref().key)
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>(() => loadSortPref().dir)
   const [analysis, setAnalysis] = useState<AnalysisState>({ status: 'loading' })
   const [name, setName] = useState('')
   const [symbol, setSymbol] = useState('')
@@ -136,7 +169,10 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
         const res = await fetch(`/api/markets/indicators?symbols=${encodeURIComponent(symbolsParam)}`)
         if (!res.ok) throw new Error('request failed')
         const body = (await res.json()) as {
-          indicators?: Record<string, { macd: number | null; emaDiff: number | null; date: number }>
+          indicators?: Record<
+            string,
+            { macd: number | null; emaDiff: number | null; histDays: number | null; date: number }
+          >
         }
         if (!cancelled) setIndicators(body.indicators ?? {})
       } catch {
@@ -170,6 +206,8 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
           return ind?.macd ?? Number.NEGATIVE_INFINITY
         case 'emaDiff':
           return ind?.emaDiff ?? Number.NEGATIVE_INFINITY
+        case 'histDays':
+          return ind?.histDays ?? Number.NEGATIVE_INFINITY
       }
     }
     return [...items].sort((a, b) => {
@@ -186,11 +224,14 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
     if (sortKey !== key) {
       setSortKey(key)
       setSortDir('asc')
+      persistSort(key, 'asc')
     } else if (sortDir === 'asc') {
       setSortDir('desc')
+      persistSort(sortKey, 'desc')
     } else {
       setSortKey(null)
       setSortDir('asc')
+      persistSort(null, 'asc')
     }
   }
 
@@ -258,7 +299,8 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
     }
   }, [watchStatus, symbolsParam, refreshTick])
 
-  // Carica la più recente analisi salvata sul database (nessuna generazione automatica)
+  // Carica la più recente analisi salvata sul database.
+  // Se è più vecchia di 7 giorni viene rigenerata automaticamente.
   async function loadLatestAnalysis() {
     setAnalysis({ status: 'loading' })
     try {
@@ -278,6 +320,10 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
           model: body.analysis.model ?? '',
           createdAt: body.analysis.createdAt ?? '',
         })
+        const createdAt = Date.parse(body.analysis.createdAt ?? '')
+        if (!Number.isNaN(createdAt) && Date.now() - createdAt > ANALYSIS_MAX_AGE_MS) {
+          void generateAnalysis()
+        }
       } else {
         setAnalysis({ status: 'none' })
       }
@@ -292,7 +338,7 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchStatus])
 
-  // Genera una nuova analisi SOLO su richiesta esplicita e la salva sul database
+  // Genera una nuova analisi (su richiesta o automaticamente se più vecchia di 7 giorni) e la salva sul database
   async function generateAnalysis() {
     setAnalysis({ status: 'loading' })
     try {
@@ -475,6 +521,7 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                     ['change', 'Var. 24h', 'num'],
                     ['macd', 'Ist. MACD', 'num'],
                     ['emaDiff', 'EMA 50/200', 'num'],
+                    ['histDays', 'Segno da (gg)', 'num'],
                   ] as const
                 ).map(([key, label, extraClass]) => (
                   <th key={key} className={extraClass}>
@@ -539,6 +586,27 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                       title={ind ? `Dati al ${new Date(ind.date * 1000).toLocaleDateString('it-IT')}` : undefined}
                     >
                       {ind?.emaDiff !== null && ind?.emaDiff !== undefined ? formatSigned(ind.emaDiff) : '—'}
+                    </td>
+                    <td
+                      className={`num ${
+                        ind?.macd !== null && ind?.macd !== undefined
+                          ? ind.macd >= 0
+                            ? 'value-pos'
+                            : 'value-neg'
+                          : ''
+                      }`}
+                      title={
+                        ind?.histDays !== null && ind?.histDays !== undefined
+                          ? `Istogramma MACD ${ind.macd !== null && ind.macd >= 0 ? 'positivo' : 'negativo'} da ${ind.histDays} giorni`
+                          : undefined
+                      }
+                    >
+                      {ind?.histDays !== null &&
+                      ind?.histDays !== undefined &&
+                      ind?.macd !== null &&
+                      ind?.macd !== undefined
+                        ? `${ind.macd >= 0 ? '+' : '−'}${ind.histDays} gg`
+                        : '—'}
                     </td>
                     <td className="num">
                       <button
