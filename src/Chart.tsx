@@ -366,6 +366,15 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     }
   }
 
+  const sortedWatchlist = useMemo(
+    () =>
+      [...watchlist].sort((a, b) =>
+        a.name.localeCompare(b.name, 'it', { sensitivity: 'base' }) ||
+        a.symbol.localeCompare(b.symbol),
+      ),
+    [watchlist],
+  )
+
   const currentName = useMemo(
     () => watchlist.find((item) => item.symbol === symbol)?.name ?? symbol,
     [watchlist, symbol],
@@ -454,7 +463,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
             aria-label="Seleziona titolo"
           >
             {watchlist.length === 0 && <option value="">Nessun titolo</option>}
-            {watchlist.map((item) => (
+            {sortedWatchlist.map((item) => (
               <option key={item.symbol} value={item.symbol}>
                 {item.name} ({item.symbol})
               </option>

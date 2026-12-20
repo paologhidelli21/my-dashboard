@@ -519,8 +519,8 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                     ['name', 'Strumento', ''],
                     ['price', 'Prezzo', 'num'],
                     ['change', 'Var. 24h', 'num'],
-                    ['macd', 'Ist. MACD', 'num'],
                     ['emaDiff', 'EMA 50/200', 'num'],
+                    ['macd', 'Ist. MACD', 'num'],
                     ['histDays', 'Segno da (gg)', 'num'],
                   ] as const
                 ).map(([key, label, extraClass]) => (
@@ -565,18 +565,6 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                     </td>
                     <td
                       className={`num ${
-                        ind?.macd !== null && ind?.macd !== undefined
-                          ? ind.macd >= 0
-                            ? 'value-pos'
-                            : 'value-neg'
-                          : ''
-                      }`}
-                      title={ind ? `Dati al ${new Date(ind.date * 1000).toLocaleDateString('it-IT')}` : undefined}
-                    >
-                      {ind?.macd !== null && ind?.macd !== undefined ? formatSigned(ind.macd) : '—'}
-                    </td>
-                    <td
-                      className={`num ${
                         ind?.emaDiff !== null && ind?.emaDiff !== undefined
                           ? ind.emaDiff >= 0
                             ? 'value-pos'
@@ -586,6 +574,18 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                       title={ind ? `Dati al ${new Date(ind.date * 1000).toLocaleDateString('it-IT')}` : undefined}
                     >
                       {ind?.emaDiff !== null && ind?.emaDiff !== undefined ? formatSigned(ind.emaDiff) : '—'}
+                    </td>
+                    <td
+                      className={`num ${
+                        ind?.macd !== null && ind?.macd !== undefined
+                          ? ind.macd >= 0
+                            ? 'value-pos'
+                            : 'value-neg'
+                          : ''
+                      }`}
+                      title={ind ? `Dati al ${new Date(ind.date * 1000).toLocaleDateString('it-IT')}` : undefined}
+                    >
+                      {ind?.macd !== null && ind?.macd !== undefined ? formatSigned(ind.macd) : '—'}
                     </td>
                     <td
                       className={`num ${
