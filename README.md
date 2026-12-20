@@ -112,6 +112,14 @@ esiste, perché i dati vivono fuori dal server.
 
 ## Grafico a candele
 
+Il grafico include anche un pannello dedicato alla **volatilità secondo il
+modello GARCH(1,1)**, stimato per massima verosimiglianza sui rendimenti
+giornalieri (ultimi 2 anni, `shared/garch.ts`): linea storica della volatilità
+condizionale annualizzata e **previsione tratteggiata a 30 giorni di borsa**
+(proiezione ricorsiva `σ² = ω + (α+β)·σ²`). La spunta "Volatilità GARCH (1,1)"
+mostra/nasconde il pannello; nella sezione "Valori recenti" compaiono la
+volatilità attuale e quella prevista a 30 giorni (% annua).
+
 La tabella watchlist include anche gli ultimi valori di **istogramma MACD
 (21, 34, 9)**, **differenza EMA50−EMA200** e **giorni dall'ultimo cambio di
 segno dell'istogramma MACD** per ciascun titolo (verde/positivo, rosso/negativo,

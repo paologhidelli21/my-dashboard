@@ -10,6 +10,7 @@ import {
 } from 'lightweight-charts'
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts'
 import { donchian, ema, macd } from '../shared/indicators'
+import { fitGarch } from '../shared/garch'
 
 const INDICATORS_KEY = 'my-dashboard-chart-indicators-v1'
 const DISPLAY_DAYS = 365 // mostra l'ultimo anno (i dati restano 2 anni per Donchian 360)
@@ -27,6 +28,7 @@ export interface ChartIndicatorState {
   dcLower360: boolean
   volume: boolean
   macd: boolean
+  garch: boolean
 }
 
 const DEFAULT_INDICATORS: ChartIndicatorState = {
@@ -42,6 +44,7 @@ const DEFAULT_INDICATORS: ChartIndicatorState = {
   dcLower360: false,
   volume: true,
   macd: true,
+  garch: true,
 }
 
 function loadIndicators(): ChartIndicatorState {
@@ -90,6 +93,8 @@ interface SeriesRefs {
   dcLower180?: ISeriesApi<'Line'>
   dcLower360?: ISeriesApi<'Line'>
   volume?: ISeriesApi<'Histogram'>
+  garchHist?: ISeriesApi<'Line'>
+  garchForecast?: ISeriesApi<'Line'>
   macdLine?: ISeriesApi<'Line'>
   signalLine?: ISeriesApi<'Line'>
   histogram?: ISeriesApi<'Histogram'>
@@ -162,6 +167,12 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
       cancelled = true
     }
   }, [symbol, reloadTick])
+
+  // Stima GARCH(1,1) e previsione di volatilità (30 giorni) sulle candele caricate
+  const garchInfo = useMemo(
+    () => (state.status === 'ready' ? fitGarch(state.candles.map((c) => c.close)) : null),
+    [state],
+  )
 
   // Costruisce il grafico quando cambiano i dati (simbolo) o l'insieme di indicatori visibili
   useEffect(() => {
@@ -266,9 +277,44 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
     )
     refs.histogram = histSeries
 
+    // Pannello 3: volatilità GARCH(1,1) storica + previsione a 30 giorni (tratteggiata)
+    if (garchInfo) {
+      const lastVol = garchInfo.hist[garchInfo.hist.length - 1] ?? garchInfo.forecast[0].volAnnual
+      refs.garchHist = addLine(garchInfo.hist, '#b58cff', 3)
+      const forecastSeries = chart.addSeries(
+        LineSeries,
+        {
+          color: '#b58cff',
+          lineWidth: 2,
+          lineStyle: LineStyle.Dashed,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+        },
+        3,
+      )
+      // Proietta le date dei prossimi giorni di borsa (salta sabato e domenica)
+      let nextTime = candles[candles.length - 1].time
+      const forecastData = [
+        { time: nextTime as UTCTimestamp, value: lastVol },
+        ...garchInfo.forecast.map((f) => {
+          do {
+            nextTime += 24 * 60 * 60
+          } while (
+            new Date(nextTime * 1000).getUTCDay() === 0 ||
+            new Date(nextTime * 1000).getUTCDay() === 6
+          )
+          return { time: nextTime as UTCTimestamp, value: f.volAnnual }
+        }),
+      ]
+      forecastSeries.setData(forecastData)
+      refs.garchForecast = forecastSeries
+    }
+
     const panes = chart.panes()
     if (panes[1]) panes[1].setHeight(90)
     if (panes[2]) panes[2].setHeight(120)
+    if (panes[3]) panes[3].setHeight(90)
     chart.timeScale().fitContent()
 
     seriesRef.current = refs
@@ -278,14 +324,16 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
       chartRef.current = null
       seriesRef.current = {}
     }
-  }, [state])
+  }, [state, garchInfo])
 
   // Aggiorna la visibilità delle serie senza ricostruire il grafico
   useEffect(() => {
     const refs = seriesRef.current
     for (const [key, series] of Object.entries(refs)) {
       if (!series) continue
-      const visible = indicators[key as keyof ChartIndicatorState] ?? true
+      const indicatorKey =
+        key === 'garchHist' || key === 'garchForecast' ? 'garch' : (key as keyof ChartIndicatorState)
+      const visible = indicators[indicatorKey] ?? true
       series.applyOptions({ visible })
     }
   }, [indicators, state])
@@ -522,6 +570,22 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
                 </span>
               </div>
             )}
+            {garchInfo && (
+              <div className="value-row">
+                <span className="check-swatch" style={{ background: '#b58cff' }} />
+                <span className="check-label">
+                  Vol. GARCH attuale: {garchInfo.hist[garchInfo.hist.length - 1]?.toFixed(1)}% ann.
+                </span>
+              </div>
+            )}
+            {garchInfo && (
+              <div className="value-row">
+                <span className="check-swatch" style={{ background: '#b58cff' }} />
+                <span className="check-label">
+                  Previsione GARCH (30 gg): {garchInfo.forecast[29].volAnnual.toFixed(1)}% ann.
+                </span>
+              </div>
+            )}
             {latestValues.macd !== null && (
               <div
                 className={`value-row ${latestValues.macd >= 0 ? 'value-pos' : 'value-neg'}`}
@@ -562,6 +626,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
         {renderCheckGroup('Indicatori', [
           { key: 'volume', label: 'Volume' },
           { key: 'macd', label: 'MACD (21, 34, 9)' },
+          { key: 'garch', label: 'Volatilità GARCH (1,1)' },
         ])}
       </div>
 
