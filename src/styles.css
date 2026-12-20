@@ -390,6 +390,177 @@ textarea:focus {
   margin: 0;
 }
 
+.analysis-date {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: #8b93a7;
+}
+
+.link-symbol {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.th-sort {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #8b93a7;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+
+.th-sort:hover {
+  color: #c6cddd;
+}
+
+.th-sort.sorted {
+  color: #f5a623;
+}
+
+.sort-arrow {
+  font-size: 0.7em;
+}
+
+.ticker-btn {
+  background: #1c2230;
+  color: #4aa3ff;
+  border: 1px solid #2a3242;
+  border-radius: 6px;
+  padding: 0.05rem 0.4rem;
+  font: inherit;
+  font-size: 0.9em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ticker-btn:hover {
+  border-color: #4aa3ff;
+}
+
+.ticker-btn.in-list {
+  color: #2ecc71;
+  cursor: default;
+  opacity: 0.85;
+}
+
+.link-symbol:hover .symbol {
+  text-decoration: underline;
+}
+
+.chart-select {
+  background: #1c2230;
+  color: inherit;
+  border: 1px solid #2a3242;
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+}
+
+.chart-indicators {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 1.5rem;
+  background: #161b26;
+  border: 1px solid #2a3242;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+/* Sezione "Valori recenti" dedicata, sopra la selezione degli indicatori */
+.recent-values .value-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.12rem 0;
+}
+
+.recent-values .check-swatch {
+  flex: none;
+  width: 1.1rem;
+  height: 0.25rem;
+}
+
+.recent-values strong {
+  color: #fff;
+}
+
+.check-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.check-group h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8b93a7;
+}
+
+.check-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  padding: 0.1rem 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.check-item .check-label {
+  text-align: left;
+}
+
+.value-row {
+  text-align: left;
+}
+
+.check-swatch {
+  width: 0.7rem;
+  height: 0.2rem;
+  border-radius: 2px;
+  background: transparent;
+  display: inline-block;
+}
+
+.value-row {
+  font-size: 0.85rem;
+  padding: 0.1rem 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.value-pos {
+  color: #2ecc71;
+}
+
+.value-neg {
+  color: #ff6b6b;
+}
+
+.chart-wrapper {
+  background: #11151f;
+  border: 1px solid #2a3242;
+  border-radius: 10px;
+  padding: 0.5rem;
+}
+
+.chart-container {
+  width: 100%;
+  height: 560px;
+}
+
 .markdown-body h2 {
   color: #c6cddd;
   font-size: 1rem;
@@ -432,8 +603,63 @@ textarea:focus {
   font-size: 0.85em;
 }
 
+/* Tabelle Markdown (GFM): tabella strategia dell'analisi per titolo */
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  width: 100%;
+  max-width: 640px;
+  font-size: 0.9rem;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid #2a3242;
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-body th {
+  background: #1a1f2c;
+  color: #e6e8ee;
+}
+
+.markdown-body td {
+  color: #c6cddd;
+}
+
+.markdown-body tbody tr:nth-child(even) {
+  background: #151927;
+}
+
 .generated-at {
   color: #9aa3b5;
   font-size: 0.8rem;
   margin: 0.75rem 0 0.5rem;
+}
+
+/* Analisi AI per singolo titolo nella pagina Grafico */
+.symbol-analysis {
+  margin-top: 1.5rem;
+}
+
+/* Link dal sottotitolo di Mercati alla sezione Watchlist della stessa pagina */
+html {
+  scroll-behavior: smooth;
+}
+
+.jump-link {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dashed #4aa3ff;
+}
+
+.jump-link:hover,
+.jump-link:focus-visible {
+  color: #4aa3ff;
+}
+
+#watchlist {
+  scroll-margin-top: 1rem;
 }

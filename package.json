@@ -12,12 +12,16 @@
     "generate:hash": "node scripts/generate-hash.mjs"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "express": "^4.21.2",
+    "lightweight-charts": "^5.4.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-markdown": "^10.1.0"
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^4.17.23",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
