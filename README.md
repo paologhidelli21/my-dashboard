@@ -95,10 +95,23 @@ create table if not exists public.watchlist (
   symbol text not null unique,
   name text not null,
   position integer not null,
+  order_status text not null default 'nessuno',
   created_at timestamptz not null default now()
 );
 alter table public.watchlist enable row level security;
 ```
+
+Se la tabella esiste già (installazioni precedenti), aggiungi solo la colonna:
+
+```sql
+alter table public.watchlist add column if not exists order_status text not null default 'nessuno';
+```
+
+La colonna `order_status` memorizza lo stato ordine di ciascun titolo
+(`ordine` = limite impostato 🕐, `aperto` = posizione aperta ✓, `nessuno` = □).
+Nella watchlist si cambia cliccando sulla cella, in ciclo:
+ordine → aperto → nessuno → ordine. Il valore è salvato su database e
+sincronizzato su tutti i dispositivi.
 
 Con RLS attivo e nessuna policy, la tabella non è raggiungibile dal browser:
 viene letta e scritta solo dal server con la chiave service_role.

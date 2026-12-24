@@ -21,7 +21,7 @@ import {
 import { MARKETS_SYSTEM_PROMPT, buildMarketsUserPrompt } from './prompts'
 import { ema, macd } from '../shared/indicators'
 import { getWatchlist, setWatchlist, getLatestAnalysis, saveAnalysis, getLatestSymbolAnalysis, saveSymbolAnalysis } from './db'
-import type { WatchItem } from './db'
+import type { WatchItem, OrderStatus } from './db'
 import type { PromptQuote } from './prompts'
 import { SYMBOL_SYSTEM_PROMPT, buildSymbolUserPrompt } from './prompts'
 
@@ -228,16 +228,23 @@ function parseWatchlistBody(body: unknown): WatchItem[] | null {
   const items: WatchItem[] = []
   for (const entry of raw) {
     if (typeof entry !== 'object' || entry === null) return null
-    const { name, symbol } = entry as { name?: unknown; symbol?: unknown }
+    const { name, symbol, orderStatus } = entry as {
+      name?: unknown
+      symbol?: unknown
+      orderStatus?: unknown
+    }
     if (typeof name !== 'string' || typeof symbol !== 'string') return null
-    // Nome vuoto ammesso: viene completato lato server da Yahoo Finance
+    // Nome vuoto ammesso: viene completato lato server da Yahoo Finance.
+    // Stato ordine: ciclo 'ordine' -> 'aperto' -> 'nessuno' (default 'nessuno')
+    const status: OrderStatus =
+      orderStatus === 'ordine' || orderStatus === 'aperto' ? orderStatus : 'nessuno'
     const cleanName = name.trim().slice(0, MAX_NAME_LENGTH)
     const cleanSymbol = symbol.trim().toUpperCase()
     if (!SYMBOL_PATTERN.test(cleanSymbol) || seen.has(cleanSymbol)) {
       return null
     }
     seen.add(cleanSymbol)
-    items.push({ name: cleanName, symbol: cleanSymbol })
+    items.push({ name: cleanName, symbol: cleanSymbol, orderStatus: status })
   }
   return items
 }
@@ -309,6 +316,7 @@ app.put('/api/markets/watchlist', requireAuth, async (req: Request, res: Respons
       items.map(async (item) => ({
         symbol: item.symbol,
         name: item.name || (await fetchSymbolName(item.symbol)),
+        orderStatus: item.orderStatus,
       })),
     )
     await setWatchlist(named)

@@ -644,6 +644,31 @@ textarea:focus {
   margin-top: 1.5rem;
 }
 
+/* Colonna "Ordine" della watchlist: ciclo al click ordine -> aperto -> nessuno */
+.order-status-btn {
+  background: none;
+  border: 1px solid #2a3242;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.95rem;
+  line-height: 1;
+  padding: 0.2rem 0.5rem;
+}
+
+.order-status-btn:hover {
+  border-color: #4aa3ff;
+}
+
+.order-open {
+  color: #2ecc71;
+  font-weight: 700;
+}
+
+.order-none {
+  color: #6b7280;
+}
+
 /* Link dal sottotitolo di Mercati alla sezione Watchlist della stessa pagina */
 html {
   scroll-behavior: smooth;

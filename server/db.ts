@@ -17,9 +17,19 @@ import Database from 'better-sqlite3'
  * DOPO l'import di questo modulo.
  */
 
+export type OrderStatus = 'ordine' | 'aperto' | 'nessuno'
+
+const ORDER_STATUSES: OrderStatus[] = ['ordine', 'aperto', 'nessuno']
+
+function normalizeOrderStatus(value: unknown): OrderStatus {
+  return ORDER_STATUSES.includes(value as OrderStatus) ? (value as OrderStatus) : 'nessuno'
+}
+
 export interface WatchItem {
   name: string
   symbol: string
+  /** Stato dell'ordine sul titolo: 'ordine' (limite impostato), 'aperto' (posizione aperta), 'nessuno' */
+  orderStatus: OrderStatus
 }
 
 // --- Configurazione Supabase (lazy) ---
@@ -64,11 +74,15 @@ interface WatchlistRow {
 }
 
 async function supabaseGetWatchlist(config: { url: string; key: string }): Promise<WatchItem[]> {
-  const rows = await supabaseRequest<WatchlistRow[]>(
+  const rows = await supabaseRequest<(WatchlistRow & { order_status?: string })[]>(
     config,
-    '/rest/v1/watchlist?select=symbol,name,position&order=position.asc',
+    '/rest/v1/watchlist?select=symbol,name,position,order_status&order=position.asc',
   )
-  return rows.map((row) => ({ symbol: row.symbol, name: row.name }))
+  return rows.map((row) => ({
+    symbol: row.symbol,
+    name: row.name,
+    orderStatus: normalizeOrderStatus(row.order_status),
+  }))
 }
 
 async function supabaseSetWatchlist(
@@ -89,6 +103,7 @@ async function supabaseSetWatchlist(
           symbol: item.symbol,
           name: item.name,
           position: index,
+          order_status: item.orderStatus,
         })),
       ),
     })
@@ -124,9 +139,13 @@ function getSqliteDb(): Database.Database {
 
 function sqliteGetWatchlist(): WatchItem[] {
   const rows = getSqliteDb()
-    .prepare('SELECT symbol, name FROM watchlist ORDER BY position ASC')
-    .all() as { symbol: string; name: string }[]
-  return rows.map((row) => ({ symbol: row.symbol, name: row.name }))
+    .prepare('SELECT symbol, name, order_status FROM watchlist ORDER BY position ASC')
+    .all() as { symbol: string; name: string; order_status?: string }[]
+  return rows.map((row) => ({
+    symbol: row.symbol,
+    name: row.name,
+    orderStatus: normalizeOrderStatus(row.order_status),
+  }))
 }
 
 function sqliteSetWatchlist(items: WatchItem[]): void {
@@ -134,9 +153,9 @@ function sqliteSetWatchlist(items: WatchItem[]): void {
   const replace = db.transaction((list: WatchItem[]) => {
     db.prepare('DELETE FROM watchlist').run()
     const insert = db.prepare(
-      'INSERT INTO watchlist (symbol, name, position) VALUES (?, ?, ?)',
+      'INSERT INTO watchlist (symbol, name, position, order_status) VALUES (?, ?, ?, ?)',
     )
-    list.forEach((item, index) => insert.run(item.symbol, item.name, index))
+    list.forEach((item, index) => insert.run(item.symbol, item.name, index, item.orderStatus))
   })
   replace(items)
 }
@@ -210,6 +229,11 @@ function ensureSqliteSchema(db: Database.Database): void {
       created_at TEXT NOT NULL
     )
   `)
+  // Migrazione: colonna order_status per lo stato ordine di ciascun titolo
+  const columns = db.prepare('PRAGMA table_info(watchlist)').all() as { name: string }[]
+  if (!columns.some((col) => col.name === 'order_status')) {
+    db.exec("ALTER TABLE watchlist ADD COLUMN order_status TEXT NOT NULL DEFAULT 'nessuno'")
+  }
 }
 
 function sqliteGetLatestAnalysis(): StoredAnalysis | null {
