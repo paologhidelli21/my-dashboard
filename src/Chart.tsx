@@ -602,9 +602,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
                 watchlist.find((item) => item.symbol === symbol)?.orderStatus ?? 'nessuno'
               return (
                 <div className="value-row">
-                  <span className="check-swatch" style={{ background: '#c6cddd' }} />
                   <span className="check-label">
-                    Ordine:{' '}
                     {orderStatus === 'ordine' ? (
                       <>🕐 ordine limite impostato</>
                     ) : orderStatus === 'aperto' ? (
