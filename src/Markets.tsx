@@ -532,6 +532,7 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
           <table className="market-table">
             <thead>
               <tr>
+                <th>Ordine</th>
                 {(
                   [
                     ['name', 'Strumento', ''],
@@ -555,7 +556,6 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                     </button>
                   </th>
                 ))}
-                <th className="num">Ordine</th>
                 <th aria-label="Rimuovi" />
               </tr>
             </thead>
@@ -565,6 +565,34 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                 const ind = indicators[item.symbol]
                 return (
                   <tr key={item.symbol}>
+                    {(() => {
+                      const status = item.orderStatus ?? 'nessuno'
+                      const nextStatus =
+                        ORDER_CYCLE[(ORDER_CYCLE.indexOf(status) + 1) % ORDER_CYCLE.length]
+                      const labels: Record<OrderStatus, string> = {
+                        ordine: 'Ordine limite impostato',
+                        aperto: 'Posizione aperta',
+                        nessuno: 'Nessun ordine',
+                      }
+                      return (
+                        <td className="num">
+                          <button
+                            className="order-status-btn"
+                            title={`${labels[status]} — clicca per passare a "${labels[nextStatus].toLowerCase()}"`}
+                            aria-label={`${item.symbol}: ${labels[status]}. Clicca per passare a ${labels[nextStatus]}`}
+                            onClick={() => cycleOrderStatus(item.symbol)}
+                          >
+                            {status === 'ordine' ? (
+                              <span className="order-clock">🕐</span>
+                            ) : status === 'aperto' ? (
+                              <span className="order-open">✓</span>
+                            ) : (
+                              ''
+                            )}
+                          </button>
+                        </td>
+                      )
+                    })()}
                     <td>
                       <button
                         className="link-symbol"
@@ -627,34 +655,6 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                         ? `${ind.macd >= 0 ? '+' : '−'}${ind.histDays} gg`
                         : '—'}
                     </td>
-                    {(() => {
-                      const status = item.orderStatus ?? 'nessuno'
-                      const nextStatus =
-                        ORDER_CYCLE[(ORDER_CYCLE.indexOf(status) + 1) % ORDER_CYCLE.length]
-                      const labels: Record<OrderStatus, string> = {
-                        ordine: 'Ordine limite impostato',
-                        aperto: 'Posizione aperta',
-                        nessuno: 'Nessun ordine',
-                      }
-                      return (
-                        <td className="num">
-                          <button
-                            className="order-status-btn"
-                            title={`${labels[status]} — clicca per passare a "${labels[nextStatus].toLowerCase()}"`}
-                            aria-label={`${item.symbol}: ${labels[status]}. Clicca per passare a ${labels[nextStatus]}`}
-                            onClick={() => cycleOrderStatus(item.symbol)}
-                          >
-                            {status === 'ordine' ? (
-                              <span className="order-clock">🕐</span>
-                            ) : status === 'aperto' ? (
-                              <span className="order-open">✓</span>
-                            ) : (
-                              <span className="order-none">□</span>
-                            )}
-                          </button>
-                        </td>
-                      )
-                    })()}
                     <td className="num">
                       <button
                         className="link-remove"

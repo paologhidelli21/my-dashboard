@@ -124,7 +124,9 @@ export interface ChartProps {
 }
 
 export function Chart({ symbol, onSymbolChange }: ChartProps) {
-  const [watchlist, setWatchlist] = useState<{ name: string; symbol: string }[]>([])
+  const [watchlist, setWatchlist] = useState<
+    { name: string; symbol: string; orderStatus?: 'ordine' | 'aperto' | 'nessuno' }[]
+  >([])
   const [state, setState] = useState<LoadState>({ status: 'idle' })
   const [indicators, setIndicators] = useState<ChartIndicatorState>(loadIndicators)
   const [reloadTick, setReloadTick] = useState(0)
@@ -137,7 +139,9 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
   useEffect(() => {
     fetch('/api/markets/watchlist')
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error('failed'))))
-      .then((body: { watchlist?: { name: string; symbol: string }[] }) => {
+      .then((body: {
+        watchlist?: { name: string; symbol: string; orderStatus?: 'ordine' | 'aperto' | 'nessuno' }[]
+      }) => {
         if (Array.isArray(body.watchlist)) setWatchlist(body.watchlist)
       })
       .catch(() => undefined)
@@ -593,6 +597,25 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
               Valori recenti —{' '}
               {new Date(latestValues.date * 1000).toLocaleDateString('it-IT')}
             </h3>
+            {(() => {
+              const orderStatus =
+                watchlist.find((item) => item.symbol === symbol)?.orderStatus ?? 'nessuno'
+              return (
+                <div className="value-row">
+                  <span className="check-swatch" style={{ background: '#c6cddd' }} />
+                  <span className="check-label">
+                    Ordine:{' '}
+                    {orderStatus === 'ordine' ? (
+                      <>🕐 ordine limite impostato</>
+                    ) : orderStatus === 'aperto' ? (
+                      <span className="order-open">✓ posizione aperta</span>
+                    ) : (
+                      'nessuno'
+                    )}
+                  </span>
+                </div>
+              )
+            })()}
             <div className="value-row">
               <span className="check-swatch" style={{ background: '#c6cddd' }} />
               <span className="check-label">
