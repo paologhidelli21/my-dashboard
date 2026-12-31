@@ -21,7 +21,7 @@ import {
 import { MARKETS_SYSTEM_PROMPT, buildMarketsUserPrompt } from './prompts'
 import { ema, macd } from '../shared/indicators'
 import { getWatchlist, setWatchlist, getLatestAnalysis, saveAnalysis, getLatestSymbolAnalysis, saveSymbolAnalysis, getTrades, insertTrade, updateTrade, deleteTrade } from './db'
-import type { WatchItem, OrderStatus, Trade, TradeStatus } from './db'
+import type { WatchItem, OrderStatus, Trade } from './db'
 import type { PromptQuote } from './prompts'
 import { SYMBOL_SYSTEM_PROMPT, buildSymbolUserPrompt } from './prompts'
 
@@ -711,7 +711,6 @@ app.post('/api/markets/symbol-analysis/:symbol', requireAuth, async (req: Reques
 
 // --- Operazioni (trades): eseguite, in esecuzione o in ordine ---
 
-const TRADE_STATUSES: TradeStatus[] = ['ordine', 'in_corso', 'eseguito']
 const TRADE_NUMBER_FIELDS = [
   'capital',
   'entryPrice',
@@ -723,7 +722,7 @@ const TRADE_NUMBER_FIELDS = [
 const TRADE_DATE_FIELDS = ['entryDate', 'exitDate'] as const
 
 // Valida e normalizza i campi di un'operazione. I numeri devono essere finiti
-// (o null), le date stringhe ISO valide (o null); statusdefault 'ordine'.
+// (o null), le date stringhe ISO valide (o null).
 function parseTradeFields(
   body: Record<string, unknown>,
   opts: { requireSymbol: boolean },
@@ -735,14 +734,6 @@ function parseTradeFields(
     const symbol = body.symbol.trim().toUpperCase()
     if (!SYMBOL_PATTERN.test(symbol)) return null
     out.symbol = symbol
-  }
-
-  if (body.status !== undefined || opts.requireSymbol) {
-    const status = body.status ?? 'ordine'
-    if (typeof status !== 'string' || !TRADE_STATUSES.includes(status as TradeStatus)) {
-      return null
-    }
-    out.status = status as TradeStatus
   }
 
   for (const field of TRADE_NUMBER_FIELDS) {
@@ -788,7 +779,6 @@ app.post('/api/trades', requireAuth, async (req: Request, res: Response) => {
   try {
     const trade = await insertTrade({
       symbol: fields.symbol,
-      status: fields.status ?? 'ordine',
       capital: fields.capital ?? null,
       entryDate: fields.entryDate ?? null,
       entryPrice: fields.entryPrice ?? null,
