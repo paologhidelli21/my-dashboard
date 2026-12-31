@@ -644,6 +644,83 @@ textarea:focus {
   margin-top: 1.5rem;
 }
 
+/* Sezione Investimenti: tabella operazioni, filtri per colonna e form */
+.filter-row input {
+  width: 100%;
+  min-width: 5.5rem;
+  background: #10141e;
+  border: 1px solid #2a3242;
+  border-radius: 5px;
+  color: #c6cddd;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.35rem;
+}
+
+.filter-row input:focus {
+  border-color: #4aa3ff;
+  outline: none;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.closed-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  font-size: 0.65rem;
+  color: #9aa3b5;
+  border: 1px solid #2a3242;
+  border-radius: 999px;
+  padding: 0 0.4rem;
+  vertical-align: middle;
+}
+
+.profit-pct {
+  color: #9aa3b5;
+  font-size: 0.78rem;
+}
+
+.empty-row {
+  text-align: center;
+  color: #9aa3b5;
+  padding: 1rem 0;
+}
+
+.trade-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.trade-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: #9aa3b5;
+}
+
+.trade-form input {
+  background: #10141e;
+  border: 1px solid #2a3242;
+  border-radius: 6px;
+  color: #e6e8ee;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.9rem;
+}
+
+.trade-form input:focus {
+  border-color: #4aa3ff;
+  outline: none;
+}
+
+.trade-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.5rem;
+}
+
 /* Colonna "Ordine" della watchlist: ciclo al click ordine -> aperto -> nessuno */
 .order-status-btn {
   background: none;

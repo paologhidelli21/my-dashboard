@@ -242,6 +242,18 @@ grant all on all sequences in schema public to service_role;
 
 Su SQLite (sviluppo) la tabella viene creata automaticamente all'avvio.
 
+La sezione **Investimenti** (menu laterale 💼) mostra le operazioni della
+tabella `trades` in una tabella con, per ogni riga: simbolo, capitale, ordine
+limite, data/prezzo di ingresso, data/prezzo di uscita, stop loss, take profit,
+**prezzo attuale** (Yahoo Finance, stessa API dei mercati) e **guadagno/perdita**
+in valuta e in % — calcolato sul **prezzo di uscita** se l'operazione è chiusa,
+sul **prezzo attuale** se è ancora aperta, sempre rapportato al capitale
+investito rispetto al prezzo di ingresso. Tutte le colonne sono **ordinabili**
+(l'ultimo ordinamento usato viene ricordato) e **filtrabili**: testo per
+simbolo/date, espressioni per i numeri (`>100`, `<50`, `10-20`, valore esatto).
+Dalla pagina si **aggiungono** nuove operazioni ("+ Nuova operazione"), si
+**modificano** (pulsante Modifica) e si **eliminano** (×).
+
 ## Analisi AI per titolo (pagina Grafico)
 
 Nella pagina Grafico, sotto il grafico, c'è una sezione "Analisi di <titolo> (AI)":

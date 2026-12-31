@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-export type Page = 'overview' | 'markets' | 'chart'
+export type Page = 'overview' | 'markets' | 'chart' | 'investments'
 
 interface SidebarProps {
   current: Page
@@ -12,6 +12,7 @@ const ITEMS: { id: Page; label: string; icon: string }[] = [
   { id: 'overview', label: 'Panoramica', icon: '🏠' },
   { id: 'markets', label: 'Mercati', icon: '📈' },
   { id: 'chart', label: 'Grafico', icon: '🕯️' },
+  { id: 'investments', label: 'Investimenti', icon: '💼' },
 ]
 
 export function Sidebar({ current, onNavigate, onLogout }: SidebarProps) {

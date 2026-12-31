@@ -4,6 +4,7 @@ import { Login } from './Login'
 import { Dashboard } from './Dashboard'
 import { Markets } from './Markets'
 import { Chart } from './Chart'
+import { Investments } from './Investments'
 import { Sidebar } from './Sidebar'
 import type { Page } from './Sidebar'
 
@@ -14,7 +15,7 @@ const CHART_SYMBOL_KEY = 'my-dashboard-chart-symbol'
 
 function loadPage(): Page {
   const saved = localStorage.getItem(PAGE_KEY)
-  return saved === 'markets' || saved === 'chart' ? saved : 'overview'
+  return saved === 'markets' || saved === 'chart' || saved === 'investments' ? saved : 'overview'
 }
 
 function loadChartSymbol(): string {
@@ -77,6 +78,7 @@ export default function App() {
         {page === 'chart' && (
           <Chart symbol={chartSymbol} onSymbolChange={setChartSymbol} />
         )}
+        {page === 'investments' && <Investments />}
       </main>
     </div>
   )
