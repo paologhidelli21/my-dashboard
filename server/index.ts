@@ -20,8 +20,8 @@ import {
 } from './auth'
 import { MARKETS_SYSTEM_PROMPT, buildMarketsUserPrompt } from './prompts'
 import { ema, macd } from '../shared/indicators'
-import { getWatchlist, setWatchlist, getLatestAnalysis, saveAnalysis, getLatestSymbolAnalysis, saveSymbolAnalysis } from './db'
-import type { WatchItem, OrderStatus } from './db'
+import { getWatchlist, setWatchlist, getLatestAnalysis, saveAnalysis, getLatestSymbolAnalysis, saveSymbolAnalysis, getTrades, insertTrade, updateTrade, deleteTrade } from './db'
+import type { WatchItem, OrderStatus, Trade, TradeStatus } from './db'
 import type { PromptQuote } from './prompts'
 import { SYMBOL_SYSTEM_PROMPT, buildSymbolUserPrompt } from './prompts'
 
@@ -705,6 +705,137 @@ app.post('/api/markets/symbol-analysis/:symbol', requireAuth, async (req: Reques
     res.json({ analysis })
   } catch (error) {
     console.error('symbol-analysis: errore durante la generazione:', error)
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
+// --- Operazioni (trades): eseguite, in esecuzione o in ordine ---
+
+const TRADE_STATUSES: TradeStatus[] = ['ordine', 'in_corso', 'eseguito']
+const TRADE_NUMBER_FIELDS = [
+  'capital',
+  'entryPrice',
+  'exitPrice',
+  'limitPrice',
+  'stopLossPrice',
+  'takeProfitPrice',
+] as const
+const TRADE_DATE_FIELDS = ['entryDate', 'exitDate'] as const
+
+// Valida e normalizza i campi di un'operazione. I numeri devono essere finiti
+// (o null), le date stringhe ISO valide (o null); statusdefault 'ordine'.
+function parseTradeFields(
+  body: Record<string, unknown>,
+  opts: { requireSymbol: boolean },
+): Partial<Omit<Trade, 'id'>> | null {
+  const out: Partial<Omit<Trade, 'id'>> = {}
+
+  if (opts.requireSymbol || body.symbol !== undefined) {
+    if (typeof body.symbol !== 'string') return null
+    const symbol = body.symbol.trim().toUpperCase()
+    if (!SYMBOL_PATTERN.test(symbol)) return null
+    out.symbol = symbol
+  }
+
+  if (body.status !== undefined || opts.requireSymbol) {
+    const status = body.status ?? 'ordine'
+    if (typeof status !== 'string' || !TRADE_STATUSES.includes(status as TradeStatus)) {
+      return null
+    }
+    out.status = status as TradeStatus
+  }
+
+  for (const field of TRADE_NUMBER_FIELDS) {
+    const value = body[field]
+    if (value === undefined) continue
+    if (value === null) {
+      out[field] = null
+      continue
+    }
+    const parsed = typeof value === 'number' ? value : Number(value)
+    if (!Number.isFinite(parsed)) return null
+    out[field] = parsed
+  }
+
+  for (const field of TRADE_DATE_FIELDS) {
+    const value = body[field]
+    if (value === undefined) continue
+    if (value === null) {
+      out[field] = null
+      continue
+    }
+    if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) return null
+    out[field] = value
+  }
+
+  return out
+}
+
+app.get('/api/trades', requireAuth, async (_req: Request, res: Response) => {
+  try {
+    res.json({ trades: await getTrades() })
+  } catch (error) {
+    console.error('GET trades: errore:', error)
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
+app.post('/api/trades', requireAuth, async (req: Request, res: Response) => {
+  const fields = parseTradeFields(req.body ?? {}, { requireSymbol: true })
+  if (!fields || !fields.symbol) {
+    return res.status(400).json({ error: 'invalid_body' })
+  }
+  try {
+    const trade = await insertTrade({
+      symbol: fields.symbol,
+      status: fields.status ?? 'ordine',
+      capital: fields.capital ?? null,
+      entryDate: fields.entryDate ?? null,
+      entryPrice: fields.entryPrice ?? null,
+      exitDate: fields.exitDate ?? null,
+      exitPrice: fields.exitPrice ?? null,
+      limitPrice: fields.limitPrice ?? null,
+      stopLossPrice: fields.stopLossPrice ?? null,
+      takeProfitPrice: fields.takeProfitPrice ?? null,
+    })
+    res.status(201).json({ trade })
+  } catch (error) {
+    console.error('POST trades: errore:', error)
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
+app.put('/api/trades/:id', requireAuth, async (req: Request, res: Response) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'invalid_id' })
+  }
+  const fields = parseTradeFields(req.body ?? {}, { requireSymbol: false })
+  if (!fields || Object.keys(fields).length === 0) {
+    return res.status(400).json({ error: 'invalid_body' })
+  }
+  try {
+    const trade = await updateTrade(id, fields)
+    res.json({ trade })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'trade_non_trovato') {
+      return res.status(404).json({ error: 'not_found' })
+    }
+    console.error('PUT trades: errore:', error)
+    res.status(500).json({ error: 'server_error' })
+  }
+})
+
+app.delete('/api/trades/:id', requireAuth, async (req: Request, res: Response) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'invalid_id' })
+  }
+  try {
+    await deleteTrade(id)
+    res.json({ ok: true })
+  } catch (error) {
+    console.error('DELETE trades: errore:', error)
     res.status(500).json({ error: 'server_error' })
   }
 })

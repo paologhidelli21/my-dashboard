@@ -234,6 +234,22 @@ function ensureSqliteSchema(db: Database.Database): void {
   if (!columns.some((col) => col.name === 'order_status')) {
     db.exec("ALTER TABLE watchlist ADD COLUMN order_status TEXT NOT NULL DEFAULT 'nessuno'")
   }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS trades (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      symbol TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ordine',
+      capital REAL,
+      entry_date TEXT,
+      entry_price REAL,
+      exit_date TEXT,
+      exit_price REAL,
+      limit_price REAL,
+      stop_loss_price REAL,
+      take_profit_price REAL,
+      created_at TEXT NOT NULL
+    )
+  `)
 }
 
 function sqliteGetLatestAnalysis(): StoredAnalysis | null {
@@ -381,4 +397,229 @@ export async function setWatchlist(items: WatchItem[]): Promise<void> {
   const config = supabaseConfig()
   if (config) return supabaseSetWatchlist(config, items)
   sqliteSetWatchlist(items)
+}
+
+// --- Operazioni (trades): eseguite, in esecuzione o in ordine ---
+
+export type TradeStatus = 'ordine' | 'in_corso' | 'eseguito'
+
+export interface Trade {
+  id: number
+  symbol: string
+  /** 'ordine' = limite in attesa, 'in_corso' = posizione aperta, 'eseguito' = chiusa */
+  status: TradeStatus
+  capital: number | null
+  entryDate: string | null
+  entryPrice: number | null
+  exitDate: string | null
+  exitPrice: number | null
+  limitPrice: number | null
+  stopLossPrice: number | null
+  takeProfitPrice: number | null
+}
+
+interface TradeRow {
+  id: number
+  symbol: string
+  status: string
+  capital?: number | string | null
+  entry_date?: string | null
+  entry_price?: number | string | null
+  exit_date?: string | null
+  exit_price?: number | string | null
+  limit_price?: number | string | null
+  stop_loss_price?: number | string | null
+  take_profit_price?: number | string | null
+}
+
+function toNumberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function mapTradeRow(row: TradeRow): Trade {
+  return {
+    id: row.id,
+    symbol: row.symbol,
+    status: row.status === 'in_corso' || row.status === 'eseguito' ? row.status : 'ordine',
+    capital: toNumberOrNull(row.capital),
+    entryDate: row.entry_date ?? null,
+    entryPrice: toNumberOrNull(row.entry_price),
+    exitDate: row.exit_date ?? null,
+    exitPrice: toNumberOrNull(row.exit_price),
+    limitPrice: toNumberOrNull(row.limit_price),
+    stopLossPrice: toNumberOrNull(row.stop_loss_price),
+    takeProfitPrice: toNumberOrNull(row.take_profit_price),
+  }
+}
+
+const TRADES_SELECT =
+  'id,symbol,status,capital,entry_date,entry_price,exit_date,exit_price,limit_price,stop_loss_price,take_profit_price'
+
+function supabaseGetTrades(config: { url: string; key: string }): Promise<Trade[]> {
+  return (async () => {
+    const rows = await supabaseRequest<TradeRow[]>(
+      config,
+      `/rest/v1/trades?select=${TRADES_SELECT}&order=created_at.desc,id.desc`,
+    )
+    return rows.map(mapTradeRow)
+  })()
+}
+
+function supabaseInsertTrade(
+  config: { url: string; key: string },
+  trade: Omit<Trade, 'id'>,
+): Promise<Trade> {
+  return (async () => {
+    const rows = await supabaseRequest<TradeRow[]>(config, '/rest/v1/trades', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify([
+        {
+          symbol: trade.symbol,
+          status: trade.status,
+          capital: trade.capital,
+          entry_date: trade.entryDate,
+          entry_price: trade.entryPrice,
+          exit_date: trade.exitDate,
+          exit_price: trade.exitPrice,
+          limit_price: trade.limitPrice,
+          stop_loss_price: trade.stopLossPrice,
+          take_profit_price: trade.takeProfitPrice,
+        },
+      ]),
+    })
+    if (!rows.length) throw new Error('Supabase insert trades: nessuna riga restituita')
+    return mapTradeRow(rows[0])
+  })()
+}
+
+function supabaseUpdateTrade(
+  config: { url: string; key: string },
+  id: number,
+  patch: Partial<Omit<Trade, 'id'>>,
+): Promise<Trade> {
+  return (async () => {
+    const body: Record<string, unknown> = {}
+    if (patch.status !== undefined) body.status = patch.status
+    if (patch.symbol !== undefined) body.symbol = patch.symbol
+    if (patch.capital !== undefined) body.capital = patch.capital
+    if (patch.entryDate !== undefined) body.entry_date = patch.entryDate
+    if (patch.entryPrice !== undefined) body.entry_price = patch.entryPrice
+    if (patch.exitDate !== undefined) body.exit_date = patch.exitDate
+    if (patch.exitPrice !== undefined) body.exit_price = patch.exitPrice
+    if (patch.limitPrice !== undefined) body.limit_price = patch.limitPrice
+    if (patch.stopLossPrice !== undefined) body.stop_loss_price = patch.stopLossPrice
+    if (patch.takeProfitPrice !== undefined) body.take_profit_price = patch.takeProfitPrice
+    const rows = await supabaseRequest<TradeRow[]>(
+      config,
+      `/rest/v1/trades?id=eq.${id}&select=${TRADES_SELECT}`,
+      {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(body),
+      },
+    )
+    if (!rows.length) throw new Error('trade_non_trovato')
+    return mapTradeRow(rows[0])
+  })()
+}
+
+function supabaseDeleteTrade(config: { url: string; key: string }, id: number): Promise<void> {
+  return (async () => {
+    await supabaseRequest(config, `/rest/v1/trades?id=eq.${id}`, { method: 'DELETE' })
+  })()
+}
+
+function sqliteGetTrades(): Trade[] {
+  const rows = getSqliteDb()
+    .prepare(
+      `SELECT id, symbol, status, capital, entry_date, entry_price, exit_date, exit_price, limit_price, stop_loss_price, take_profit_price FROM trades ORDER BY created_at DESC, id DESC`,
+    )
+    .all() as TradeRow[]
+  return rows.map(mapTradeRow)
+}
+
+function sqliteInsertTrade(trade: Omit<Trade, 'id'>): Trade {
+  const db = getSqliteDb()
+  const result = db
+    .prepare(
+      `INSERT INTO trades (symbol, status, capital, entry_date, entry_price, exit_date, exit_price, limit_price, stop_loss_price, take_profit_price, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      trade.symbol,
+      trade.status,
+      trade.capital,
+      trade.entryDate,
+      trade.entryPrice,
+      trade.exitDate,
+      trade.exitPrice,
+      trade.limitPrice,
+      trade.stopLossPrice,
+      trade.takeProfitPrice,
+      new Date().toISOString(),
+    )
+  const row = db
+    .prepare('SELECT id, symbol, status, capital, entry_date, entry_price, exit_date, exit_price, limit_price, stop_loss_price, take_profit_price FROM trades WHERE id = ?')
+    .get(result.lastInsertRowid) as TradeRow | undefined
+  if (!row) throw new Error('sqlite insert trade: riga non trovata')
+  return mapTradeRow(row)
+}
+
+function sqliteUpdateTrade(id: number, patch: Partial<Omit<Trade, 'id'>>): Trade {
+  const db = getSqliteDb()
+  const fields: Record<string, unknown> = {}
+  if (patch.symbol !== undefined) fields.symbol = patch.symbol
+  if (patch.status !== undefined) fields.status = patch.status
+  if (patch.capital !== undefined) fields.capital = patch.capital
+  if (patch.entryDate !== undefined) fields.entry_date = patch.entryDate
+  if (patch.entryPrice !== undefined) fields.entry_price = patch.entryPrice
+  if (patch.exitDate !== undefined) fields.exit_date = patch.exitDate
+  if (patch.exitPrice !== undefined) fields.exit_price = patch.exitPrice
+  if (patch.limitPrice !== undefined) fields.limit_price = patch.limitPrice
+  if (patch.stopLossPrice !== undefined) fields.stop_loss_price = patch.stopLossPrice
+  if (patch.takeProfitPrice !== undefined) fields.take_profit_price = patch.takeProfitPrice
+  const keys = Object.keys(fields)
+  if (keys.length) {
+    const setSql = keys.map((key) => `${key} = ?`).join(', ')
+    const info = db
+      .prepare(`UPDATE trades SET ${setSql} WHERE id = ?`)
+      .run(...keys.map((key) => fields[key]), id)
+    if (info.changes === 0) throw new Error('trade_non_trovato')
+  }
+  const row = db
+    .prepare('SELECT id, symbol, status, capital, entry_date, entry_price, exit_date, exit_price, limit_price, stop_loss_price, take_profit_price FROM trades WHERE id = ?')
+    .get(id) as TradeRow | undefined
+  if (!row) throw new Error('trade_non_trovato')
+  return mapTradeRow(row)
+}
+
+function sqliteDeleteTrade(id: number): void {
+  getSqliteDb().prepare('DELETE FROM trades WHERE id = ?').run(id)
+}
+
+export async function getTrades(): Promise<Trade[]> {
+  const config = supabaseConfig()
+  if (config) return supabaseGetTrades(config)
+  return sqliteGetTrades()
+}
+
+export async function insertTrade(trade: Omit<Trade, 'id'>): Promise<Trade> {
+  const config = supabaseConfig()
+  if (config) return supabaseInsertTrade(config, trade)
+  return sqliteInsertTrade(trade)
+}
+
+export async function updateTrade(id: number, patch: Partial<Omit<Trade, 'id'>>): Promise<Trade> {
+  const config = supabaseConfig()
+  if (config) return supabaseUpdateTrade(config, id, patch)
+  return sqliteUpdateTrade(id, patch)
+}
+
+export async function deleteTrade(id: number): Promise<void> {
+  const config = supabaseConfig()
+  if (config) return supabaseDeleteTrade(config, id)
+  sqliteDeleteTrade(id)
 }
