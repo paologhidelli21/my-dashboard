@@ -254,6 +254,13 @@ simbolo/date, espressioni per i numeri (`>100`, `<50`, `10-20`, valore esatto).
 Dalla pagina si **aggiungono** nuove operazioni ("+ Nuova operazione"), si
 **modificano** (pulsante Modifica) e si **eliminano** (×).
 
+Cliccando sul **simbolo** di una riga si apre la pagina **dettaglio
+dell'operazione**: maschera di modifica dell'investimento e grafico completo
+(candele, EMA, Donchian, volume, MACD, volatilità GARCH, valori recenti) con
+in più le **linee orizzontali** ai livelli di ordine limite, prezzo di ingresso,
+prezzo di uscita, stop loss e take profit, e le **linee verticali** punteggiate
+nei giorni di ingresso (azzurra) e di uscita (arancione).
+
 ## Analisi AI per titolo (pagina Grafico)
 
 Nella pagina Grafico, sotto il grafico, c'è una sezione "Analisi di <titolo> (AI)":

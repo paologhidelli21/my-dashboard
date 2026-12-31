@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-export type Page = 'overview' | 'markets' | 'chart' | 'investments'
+export type Page = 'overview' | 'markets' | 'chart' | 'investments' | 'trade'
 
 interface SidebarProps {
   current: Page

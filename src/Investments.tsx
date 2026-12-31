@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import { TradeForm } from './TradeForm'
+import type { Trade } from './TradeForm'
 
 // Ordinamento persistito in localStorage (come per la watchlist)
 const SORT_PREF_KEY = 'my-dashboard-investments-sort-v1'
@@ -31,19 +32,6 @@ const SORT_KEYS: SortKey[] = [
   'profit',
 ]
 
-interface Trade {
-  id: number
-  symbol: string
-  capital: number | null
-  entryDate: string | null
-  entryPrice: number | null
-  exitDate: string | null
-  exitPrice: number | null
-  limitPrice: number | null
-  stopLossPrice: number | null
-  takeProfitPrice: number | null
-}
-
 interface Quote {
   price: number
   changePercent: number
@@ -58,32 +46,6 @@ interface TradeRow extends Trade {
   profitPct: number | null
   /** true se l'operazione è chiusa (prezzo di uscita presente) */
   closed: boolean
-}
-
-interface FormState {
-  id: number | null
-  symbol: string
-  capital: string
-  limitPrice: string
-  entryDate: string
-  entryPrice: string
-  exitDate: string
-  exitPrice: string
-  stopLossPrice: string
-  takeProfitPrice: string
-}
-
-const EMPTY_FORM: FormState = {
-  id: null,
-  symbol: '',
-  capital: '',
-  limitPrice: '',
-  entryDate: '',
-  entryPrice: '',
-  exitDate: '',
-  exitPrice: '',
-  stopLossPrice: '',
-  takeProfitPrice: '',
 }
 
 function loadSortPref(): { key: SortKey | null; dir: 'asc' | 'desc' } {
@@ -127,17 +89,6 @@ function formatDate(iso: string | null): string {
   return new Date(parsed).toLocaleDateString('it-IT')
 }
 
-function toNumberInput(value: number | null): string {
-  return value === null ? '' : String(value)
-}
-
-function toDateInput(value: string | null): string {
-  if (!value) return ''
-  const parsed = Date.parse(value)
-  if (Number.isNaN(parsed)) return ''
-  return new Date(parsed).toISOString().slice(0, 10)
-}
-
 /**
  * Filtro per colonna: testo → "contiene"; numeri → supporta >x, <x, >=x, <=x,
  * "min-max" e valore esatto; date → "contiene" sulla data formattata (es. 01/2025).
@@ -174,12 +125,16 @@ function matchesFilter(raw: string, value: string | number | null): boolean {
   return String(value).includes(query)
 }
 
-export function Investments() {
+interface InvestmentsProps {
+  onOpenTrade?: (id: number) => void
+}
+
+export function Investments({ onOpenTrade }: InvestmentsProps) {
   const [trades, setTrades] = useState<Trade[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [saveError, setSaveError] = useState('')
-  const [formError, setFormError] = useState('')
-  const [form, setForm] = useState<FormState | null>(null)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<number | null>(null)
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [sortKey, setSortKey] = useState<SortKey | null>(() => loadSortPref().key)
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(() => loadSortPref().dir)
@@ -314,6 +269,22 @@ export function Investments() {
     })
   }, [filtered, sortKey, sortDir])
 
+  function openNewForm() {
+    setEditing(null)
+    setFormOpen(true)
+  }
+
+  async function handleDelete(id: number) {
+    setSaveError('')
+    try {
+      const res = await fetch(`/api/trades/${id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error('request failed')
+      setTrades((prev) => prev.filter((trade) => trade.id !== id))
+    } catch {
+      setSaveError('Impossibile eliminare l’operazione. Riprova.')
+    }
+  }
+
   function toggleSort(key: SortKey) {
     if (sortKey !== key) {
       setSortKey(key)
@@ -326,94 +297,6 @@ export function Investments() {
       setSortKey(null)
       setSortDir('asc')
       persistSort(null, 'asc')
-    }
-  }
-
-  function openNewForm() {
-    setFormError('')
-    setForm({ ...EMPTY_FORM })
-  }
-
-  function openEditForm(row: TradeRow) {
-    setFormError('')
-    setForm({
-      id: row.id,
-      symbol: row.symbol,
-      capital: toNumberInput(row.capital),
-      limitPrice: toNumberInput(row.limitPrice),
-      entryDate: toDateInput(row.entryDate),
-      entryPrice: toNumberInput(row.entryPrice),
-      exitDate: toDateInput(row.exitDate),
-      exitPrice: toNumberInput(row.exitPrice),
-      stopLossPrice: toNumberInput(row.stopLossPrice),
-      takeProfitPrice: toNumberInput(row.takeProfitPrice),
-    })
-  }
-
-  async function handleDelete(id: number) {
-    setSaveError('')
-    try {
-      const res = await fetch(`/api/trades/${id}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error('request failed')
-      setTrades((prev) => prev.filter((trade) => trade.id !== id))
-    } catch {
-      setSaveError('Impossibile eliminare l\u2019operazione. Riprova.')
-    }
-  }
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!form) return
-    setFormError('')
-    if (!form.symbol.trim()) {
-      setFormError('Inserisci il simbolo (es. AAPL).')
-      return
-    }
-    const numberFields: [
-      'capital' | 'limitPrice' | 'entryPrice' | 'exitPrice' | 'stopLossPrice' | 'takeProfitPrice',
-      string,
-    ][] = [
-      ['capital', 'Capitale investito'],
-      ['limitPrice', 'Prezzo ordine limite'],
-      ['entryPrice', 'Prezzo di ingresso'],
-      ['exitPrice', 'Prezzo di uscita'],
-      ['stopLossPrice', 'Stop loss'],
-      ['takeProfitPrice', 'Take profit'],
-    ]
-    const payload: Record<string, unknown> = { symbol: form.symbol.trim().toUpperCase() }
-    for (const [field, label] of numberFields) {
-      const raw = form[field].trim()
-      if (raw === '') {
-        payload[field] = null
-        continue
-      }
-      const parsed = Number(raw.replace(',', '.'))
-      if (!Number.isFinite(parsed)) {
-        setFormError(`${label}: inserisci un numero valido.`)
-        return
-      }
-      payload[field] = parsed
-    }
-    for (const field of ['entryDate', 'exitDate'] as const) {
-      const raw = form[field]
-      payload[field] = raw === '' ? null : raw
-      if (raw !== '' && Number.isNaN(Date.parse(raw))) {
-        setFormError('Inserisci una data valida.')
-        return
-      }
-    }
-    try {
-      const isNew = form.id === null
-      const res = await fetch(isNew ? '/api/trades' : `/api/trades/${form.id}`, {
-        method: isNew ? 'POST' : 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      if (!res.ok) throw new Error('request failed')
-      setForm(null)
-      setRefreshTick((tick) => tick + 1)
-    } catch {
-      setFormError('Salvataggio non riuscito. Riprova.')
     }
   }
 
@@ -455,104 +338,18 @@ export function Investments() {
           </p>
         )}
 
-        {form && (
+        {formOpen && (
           <article className="card">
-            <h2>{form.id === null ? 'Nuova operazione' : `Modifica operazione #${form.id}`}</h2>
-            {formError && (
-              <p className="error" role="alert">
-                {formError}
-              </p>
-            )}
-            <form className="trade-form" onSubmit={handleSubmit}>
-              <label>
-                Simbolo
-                <input
-                  value={form.symbol}
-                  onChange={(event) => setForm({ ...form, symbol: event.target.value })}
-                  placeholder="es. AAPL"
-                  aria-label="Simbolo"
-                />
-              </label>
-              <label>
-                Capitale investito
-                <input
-                  value={form.capital}
-                  onChange={(event) => setForm({ ...form, capital: event.target.value })}
-                  inputMode="decimal"
-                  placeholder="es. 5000"
-                  aria-label="Capitale investito"
-                />
-              </label>
-              <label>
-                Prezzo ordine limite
-                <input
-                  value={form.limitPrice}
-                  onChange={(event) => setForm({ ...form, limitPrice: event.target.value })}
-                  inputMode="decimal"
-                  aria-label="Prezzo ordine limite"
-                />
-              </label>
-              <label>
-                Data ingresso
-                <input
-                  type="date"
-                  value={form.entryDate}
-                  onChange={(event) => setForm({ ...form, entryDate: event.target.value })}
-                  aria-label="Data ingresso"
-                />
-              </label>
-              <label>
-                Prezzo di ingresso
-                <input
-                  value={form.entryPrice}
-                  onChange={(event) => setForm({ ...form, entryPrice: event.target.value })}
-                  inputMode="decimal"
-                  aria-label="Prezzo di ingresso"
-                />
-              </label>
-              <label>
-                Data uscita
-                <input
-                  type="date"
-                  value={form.exitDate}
-                  onChange={(event) => setForm({ ...form, exitDate: event.target.value })}
-                  aria-label="Data uscita"
-                />
-              </label>
-              <label>
-                Prezzo di uscita
-                <input
-                  value={form.exitPrice}
-                  onChange={(event) => setForm({ ...form, exitPrice: event.target.value })}
-                  inputMode="decimal"
-                  aria-label="Prezzo di uscita"
-                />
-              </label>
-              <label>
-                Stop loss
-                <input
-                  value={form.stopLossPrice}
-                  onChange={(event) => setForm({ ...form, stopLossPrice: event.target.value })}
-                  inputMode="decimal"
-                  aria-label="Stop loss"
-                />
-              </label>
-              <label>
-                Take profit
-                <input
-                  value={form.takeProfitPrice}
-                  onChange={(event) => setForm({ ...form, takeProfitPrice: event.target.value })}
-                  inputMode="decimal"
-                  aria-label="Take profit"
-                />
-              </label>
-              <div className="trade-form-actions">
-                <button type="submit">Salva</button>
-                <button type="button" onClick={() => setForm(null)}>
-                  Annulla
-                </button>
-              </div>
-            </form>
+            <h2>{editing === null ? 'Nuova operazione' : `Modifica operazione #${editing}`}</h2>
+            <TradeForm
+              key={editing ?? 'new'}
+              trade={editing === null ? null : (trades.find((item) => item.id === editing) ?? null)}
+              onSaved={() => {
+                setFormOpen(false)
+                setRefreshTick((tick) => tick + 1)
+              }}
+              onCancel={() => setFormOpen(false)}
+            />
           </article>
         )}
 
@@ -630,7 +427,13 @@ export function Investments() {
                 {sorted.map((row) => (
                   <tr key={row.id}>
                     <td>
-                      <span className="symbol">{row.symbol}</span>
+                      <button
+                        className="link-symbol"
+                        title={`Apri il dettaglio di ${row.symbol}`}
+                        onClick={() => onOpenTrade?.(row.id)}
+                      >
+                        <span className="symbol">{row.symbol}</span>
+                      </button>
                       {row.closed && <span className="closed-tag">chiusa</span>}
                     </td>
                     <td className="num">{row.capital !== null ? formatNumber(row.capital) : '—'}</td>
@@ -672,7 +475,10 @@ export function Investments() {
                     <td className="num">
                       <button
                         className="link-symbol"
-                        onClick={() => openEditForm(row)}
+                        onClick={() => {
+                          setEditing(row.id)
+                          setFormOpen(true)
+                        }}
                         aria-label={`Modifica ${row.symbol}`}
                       >
                         Modifica

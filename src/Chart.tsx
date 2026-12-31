@@ -118,12 +118,27 @@ function toLineData(candles: Candle[], values: (number | null)[]) {
   return out
 }
 
-export interface ChartProps {
-  symbol: string
-  onSymbolChange: (symbol: string) => void
+/** Livelli dell'operazione da disegnare sul grafico (pagina dettaglio investimento) */
+export interface ChartTradeLevels {
+  limitPrice: number | null
+  entryPrice: number | null
+  exitPrice: number | null
+  stopLossPrice: number | null
+  takeProfitPrice: number | null
+  entryDate: string | null
+  exitDate: string | null
 }
 
-export function Chart({ symbol, onSymbolChange }: ChartProps) {
+export interface ChartProps {
+  symbol: string
+  onSymbolChange?: (symbol: string) => void
+  /** Livelli dell'operazione: linee orizzontali sui prezzi e verticali su ingresso/uscita */
+  trade?: ChartTradeLevels | null
+  /** Nasconde la barra con il selettore del titolo (pagina dettaglio investimento) */
+  hideToolbar?: boolean
+}
+
+export function Chart({ symbol, onSymbolChange, trade, hideToolbar }: ChartProps) {
   const [watchlist, setWatchlist] = useState<
     { name: string; symbol: string; orderStatus?: 'ordine' | 'aperto' | 'nessuno' }[]
   >([])
@@ -229,6 +244,63 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
         close: c.close,
       })),
     )
+
+    // Livelli dell'operazione: linee orizzontali ai prezzi chiave
+    if (trade) {
+      const levels: {
+        price: number | null
+        color: string
+        title: string
+        style: LineStyle
+      }[] = [
+        { price: trade.limitPrice, color: '#8b93a7', title: 'Limite', style: LineStyle.Dashed },
+        { price: trade.entryPrice, color: '#4aa3ff', title: 'Ingresso', style: LineStyle.Solid },
+        { price: trade.exitPrice, color: '#f5a623', title: 'Uscita', style: LineStyle.Solid },
+        { price: trade.stopLossPrice, color: '#ff6b6b', title: 'SL', style: LineStyle.Dashed },
+        { price: trade.takeProfitPrice, color: '#2ecc71', title: 'TP', style: LineStyle.Dashed },
+      ]
+      for (const level of levels) {
+        if (level.price === null || level.price === undefined) continue
+        candleSeries.createPriceLine({
+          price: level.price,
+          color: level.color,
+          lineWidth: 1,
+          lineStyle: level.style,
+          axisLabelVisible: true,
+          title: level.title,
+        })
+      }
+
+      // Linee verticali nei giorni di ingresso e uscita (segmento sul range
+      // alto/basso della candela del giorno; saltate se la data non è in borsa)
+      const verticalLines: { iso: string | null; color: string }[] = [
+        { iso: trade.entryDate, color: '#4aa3ff' },
+        { iso: trade.exitDate, color: '#f5a623' },
+      ]
+      for (const line of verticalLines) {
+        if (!line.iso) continue
+        const target = Math.floor(Date.parse(line.iso) / 1000)
+        if (Number.isNaN(target)) continue
+        const candle = candles.find((c) => c.time >= target)
+        if (!candle) continue
+        const vertical = chart.addSeries(
+          LineSeries,
+          {
+            color: line.color,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dotted,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+          },
+          0,
+        )
+        vertical.setData([
+          { time: candle.time as UTCTimestamp, value: candle.low * 0.997 },
+          { time: candle.time as UTCTimestamp, value: candle.high * 1.003 },
+        ])
+      }
+    }
 
     function addLine(values: (number | null)[], color: string, paneIndex = 0, dashed = false) {
       const series = chart.addSeries(
@@ -376,7 +448,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
       chartRef.current = null
       seriesRef.current = {}
     }
-  }, [state, garchInfo])
+  }, [state, garchInfo, trade])
 
   // Aggiorna la visibilità delle serie senza ricostruire il grafico
   useEffect(() => {
@@ -555,6 +627,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
 
   return (
     <div className="dashboard">
+      {!hideToolbar && (
       <header className="topbar">
         <div>
           <h1>Grafico {currentName}</h1>
@@ -564,7 +637,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
           <select
             className="chart-select"
             value={symbol}
-            onChange={(event) => onSymbolChange(event.target.value)}
+            onChange={(event) => onSymbolChange?.(event.target.value)}
             aria-label="Seleziona titolo"
           >
             {watchlist.length === 0 && <option value="">Nessun titolo</option>}
@@ -577,6 +650,7 @@ export function Chart({ symbol, onSymbolChange }: ChartProps) {
           <button onClick={() => setReloadTick((tick) => tick + 1)}>Aggiorna</button>
         </div>
       </header>
+      )}
 
       {state.status === 'error' && (
         <p className="error" role="alert">

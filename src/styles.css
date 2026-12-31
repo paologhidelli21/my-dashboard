@@ -644,6 +644,12 @@ textarea:focus {
   margin-top: 1.5rem;
 }
 
+/* Dettaglio operazione: etichette linee dei livelli sul grafico */
+.trade-form .error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 /* Sezione Investimenti: tabella operazioni, filtri per colonna e form */
 .filter-row input {
   width: 100%;
