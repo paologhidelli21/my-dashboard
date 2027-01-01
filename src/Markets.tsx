@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { tradeOrderStatus } from './orderIcons'
+import type { TradeLike } from './orderIcons'
 import type { FormEvent } from 'react'
 import Markdown from 'react-markdown'
 import type { Components } from 'react-markdown'
@@ -117,6 +119,16 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [refreshTick, setRefreshTick] = useState(0)
   // L'ordinamento riprende dall'ultima scelta (persistito in localStorage)
+  // Operazioni: le icone di stato ordine derivano dalla tabella trades
+  const [trades, setTrades] = useState<TradeLike[]>([])
+  useEffect(() => {
+    fetch('/api/trades')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('request failed'))))
+      .then((body: { trades?: TradeLike[] }) => {
+        if (Array.isArray(body.trades)) setTrades(body.trades)
+      })
+      .catch(() => undefined)
+  }, [])
   const [sortKey, setSortKey] = useState<SortKey | null>(() => loadSortPref().key)
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(() => loadSortPref().dir)
   const [analysis, setAnalysis] = useState<AnalysisState>({ status: 'loading' })
@@ -541,6 +553,7 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                     </button>
                   </th>
                 ))}
+                <th className="num">Ordine</th>
                 <th aria-label="Rimuovi" />
               </tr>
             </thead>
@@ -612,6 +625,18 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                         ? `${ind.macd >= 0 ? '+' : '−'}${ind.histDays} gg`
                         : '—'}
                     </td>
+                    {(() => {
+                      const orderStatus = tradeOrderStatus(trades, item.symbol)
+                      return (
+                        <td className="num order-icons">
+                          {orderStatus.open && <span className="order-open">✓</span>}
+                          {orderStatus.limit && <span className="order-clock">🕐</span>}
+                          {!orderStatus.open && !orderStatus.limit && (
+                            <span className="order-none">—</span>
+                          )}
+                        </td>
+                      )
+                    })()}
                     <td className="num">
                       <button
                         className="link-remove"
