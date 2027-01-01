@@ -42,8 +42,6 @@ function persistSort(key: SortKey | null, dir: 'asc' | 'desc'): void {
 
 export type OrderStatus = 'ordine' | 'aperto' | 'nessuno'
 
-const ORDER_CYCLE: OrderStatus[] = ['ordine', 'aperto', 'nessuno']
-
 export interface WatchItem {
   name: string
   symbol: string
@@ -225,18 +223,6 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
       return ((va as number) - (vb as number)) * dir
     })
   }, [items, quotes, indicators, sortKey, sortDir])
-
-  // Ciclo dello stato ordine al click sulla cella: ordine -> aperto -> nessuno -> ordine
-  async function cycleOrderStatus(symbolToCycle: string) {
-    const current =
-      items.find((item) => item.symbol === symbolToCycle)?.orderStatus ?? 'nessuno'
-    const next = ORDER_CYCLE[(ORDER_CYCLE.indexOf(current) + 1) % ORDER_CYCLE.length]
-    await persistWatchlist(
-      items.map((item) =>
-        item.symbol === symbolToCycle ? { ...item, orderStatus: next } : item,
-      ),
-    )
-  }
 
   function toggleSort(key: SortKey) {
     if (sortKey !== key) {
@@ -532,7 +518,6 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
           <table className="market-table">
             <thead>
               <tr>
-                <th>Ordine</th>
                 {(
                   [
                     ['name', 'Strumento', ''],
@@ -565,34 +550,6 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                 const ind = indicators[item.symbol]
                 return (
                   <tr key={item.symbol}>
-                    {(() => {
-                      const status = item.orderStatus ?? 'nessuno'
-                      const nextStatus =
-                        ORDER_CYCLE[(ORDER_CYCLE.indexOf(status) + 1) % ORDER_CYCLE.length]
-                      const labels: Record<OrderStatus, string> = {
-                        ordine: 'Ordine limite impostato',
-                        aperto: 'Posizione aperta',
-                        nessuno: 'Nessun ordine',
-                      }
-                      return (
-                        <td className="num">
-                          <button
-                            className="order-status-btn"
-                            title={`${labels[status]} — clicca per passare a "${labels[nextStatus].toLowerCase()}"`}
-                            aria-label={`${item.symbol}: ${labels[status]}. Clicca per passare a ${labels[nextStatus]}`}
-                            onClick={() => cycleOrderStatus(item.symbol)}
-                          >
-                            {status === 'ordine' ? (
-                              <span className="order-clock">🕐</span>
-                            ) : status === 'aperto' ? (
-                              <span className="order-open">✓</span>
-                            ) : (
-                              ''
-                            )}
-                          </button>
-                        </td>
-                      )
-                    })()}
                     <td>
                       <button
                         className="link-symbol"

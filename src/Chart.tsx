@@ -11,6 +11,7 @@ import {
 import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts'
 import { donchian, ema, macd } from '../shared/indicators'
 import { fitGarch } from '../shared/garch'
+import { tradeOrderStatus } from './orderIcons'
 
 const INDICATORS_KEY = 'my-dashboard-chart-indicators-v1'
 const DISPLAY_DAYS = 365 // mostra l'ultimo anno (i dati restano 2 anni per Donchian 360)
@@ -146,6 +147,7 @@ export function Chart({ symbol, onSymbolChange, trade, hideToolbar }: ChartProps
   const [indicators, setIndicators] = useState<ChartIndicatorState>(loadIndicators)
   const [reloadTick, setReloadTick] = useState(0)
   const [analysis, setAnalysis] = useState<SymbolAnalysisState>({ status: 'idle' })
+  const [trades, setTrades] = useState<{ symbol: string; limitPrice: number | null; entryDate: string | null; exitDate: string | null }[]>([])
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
@@ -158,6 +160,12 @@ export function Chart({ symbol, onSymbolChange, trade, hideToolbar }: ChartProps
         watchlist?: { name: string; symbol: string; orderStatus?: 'ordine' | 'aperto' | 'nessuno' }[]
       }) => {
         if (Array.isArray(body.watchlist)) setWatchlist(body.watchlist)
+      })
+      .catch(() => undefined)
+    fetch('/api/trades')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('failed'))))
+      .then((body: { trades?: typeof trades }) => {
+        if (Array.isArray(body.trades)) setTrades(body.trades)
       })
       .catch(() => undefined)
   }, [])
@@ -672,17 +680,21 @@ export function Chart({ symbol, onSymbolChange, trade, hideToolbar }: ChartProps
               {new Date(latestValues.date * 1000).toLocaleDateString('it-IT')}
             </h3>
             {(() => {
-              const orderStatus =
-                watchlist.find((item) => item.symbol === symbol)?.orderStatus ?? 'nessuno'
+              const orderStatus = tradeOrderStatus(trades, symbol)
+              if (!orderStatus.open && !orderStatus.limit) {
+                return (
+                  <div className="value-row">
+                    <span className="check-label">nessuna operazione</span>
+                  </div>
+                )
+              }
               return (
                 <div className="value-row">
                   <span className="check-label">
-                    {orderStatus === 'ordine' ? (
-                      <>🕐 ordine limite impostato</>
-                    ) : orderStatus === 'aperto' ? (
+                    {orderStatus.limit && <>🕐 ordine limite impostato</>}
+                    {orderStatus.limit && orderStatus.open && ' · '}
+                    {orderStatus.open && (
                       <span className="order-open">✓ posizione aperta</span>
-                    ) : (
-                      'nessuno'
                     )}
                   </span>
                 </div>

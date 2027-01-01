@@ -1,8 +1,20 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { tradeOrderStatus } from './orderIcons'
+import type { TradeLike } from './orderIcons'
 
 const NOTES_KEY = 'my-dashboard-notes'
 const LINKS_KEY = 'my-dashboard-links'
+
+interface WatchItem {
+  name: string
+  symbol: string
+}
+
+interface Quote {
+  price: number
+  currency: string
+}
 
 interface LinkItem {
   label: string
@@ -30,10 +42,48 @@ export function Dashboard() {
   const [now, setNow] = useState(() => new Date())
   const [notes, setNotes] = useState(() => localStorage.getItem(NOTES_KEY) ?? '')
   const [links, setLinks] = useState<LinkItem[]>(loadLinks)
+  const [watchlist, setWatchlist] = useState<WatchItem[]>([])
+  const [trades, setTrades] = useState<TradeLike[]>([])
+  const [quotes, setQuotes] = useState<Record<string, Quote>>({})
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(timer)
+  }, [])
+
+  // Watchlist + operazioni: le icone di stato ordine derivano dai trades
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      fetch('/api/markets/watchlist').then((res) =>
+        res.ok ? res.json() : Promise.reject(new Error('request failed')),
+      ),
+      fetch('/api/trades').then((res) =>
+        res.ok ? res.json() : Promise.reject(new Error('request failed')),
+      ),
+    ])
+      .then(([watchBody, tradesBody]: [{ watchlist?: WatchItem[] }, { trades?: TradeLike[] }]) => {
+        if (cancelled) return
+        const list = watchBody.watchlist ?? []
+        setWatchlist(list)
+        setTrades(tradesBody.trades ?? [])
+        const symbols = list.map((item) => item.symbol).join(',')
+        if (!symbols) return
+        fetch(`/api/markets/quotes?symbols=${encodeURIComponent(symbols)}`)
+          .then((res) => (res.ok ? res.json() : Promise.reject(new Error('request failed'))))
+          .then((body: { quotes?: Record<string, Quote> }) => {
+            if (!cancelled) setQuotes(body.quotes ?? {})
+          })
+          .catch(() => {
+            // prezzi non critici nella panoramica
+          })
+      })
+      .catch(() => {
+        // la panoramica resta utilizzabile anche senza watchlist
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => {
@@ -68,6 +118,55 @@ export function Dashboard() {
         <article className="card">
           <h2>Benvenuto</h2>
           <p>Questo è il tuo spazio personale. Modifica i widget qui sotto per iniziare.</p>
+        </article>
+
+        <article className="card">
+          <h2>Watchlist</h2>
+          <p className="demo-note">
+            Stato ordine derivato dalle tue operazioni: ✓ posizione aperta, 🕐 ordine limite impostato.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Strumento</th>
+                <th className="num">Prezzo</th>
+                <th className="num">Ordine</th>
+              </tr>
+            </thead>
+            <tbody>
+              {watchlist.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="empty-row">Nessun titolo in watchlist</td>
+                </tr>
+              )}
+              {watchlist.map((item) => {
+                const orderStatus = tradeOrderStatus(trades, item.symbol)
+                const quote = quotes[item.symbol]
+                return (
+                  <tr key={item.symbol}>
+                    <td>
+                      {item.name} <span className="symbol">{item.symbol}</span>
+                    </td>
+                    <td className="num">
+                      {quote
+                        ? `${new Intl.NumberFormat('it-IT', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          }).format(quote.price)}${quote.currency ? ` ${quote.currency}` : ''}`
+                        : '—'}
+                    </td>
+                    <td className="num order-icons">
+                      {orderStatus.open && <span className="order-open">✓</span>}
+                      {orderStatus.limit && <span className="order-clock">🕐</span>}
+                      {!orderStatus.open && !orderStatus.limit && (
+                        <span className="order-none">—</span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </article>
 
         <article className="card">

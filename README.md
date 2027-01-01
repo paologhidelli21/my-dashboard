@@ -107,11 +107,13 @@ Se la tabella esiste già (installazioni precedenti), aggiungi solo la colonna:
 alter table public.watchlist add column if not exists order_status text not null default 'nessuno';
 ```
 
-La colonna `order_status` memorizza lo stato ordine di ciascun titolo
-(`ordine` = limite impostato 🕐, `aperto` = posizione aperta ✓, `nessuno` = □).
-Nella watchlist si cambia cliccando sulla cella, in ciclo:
-ordine → aperto → nessuno → ordine. Il valore è salvato su database e
-sincronizzato su tutti i dispositivi.
+La vista **Watchlist nella Panoramica** mostra per ciascun titolo lo stato
+ordine **derivato dalla tabella trades**: ✓ posizione aperta (operazione con
+data di ingresso ma senza data di uscita), 🕐 ordine limite impostato
+(prezzo limite senza data di apertura e/o chiusura), entrambe le icone se il
+titolo rientra in entrambe le categorie. La colonna è stata rimossa dalla
+tabella della pagina Mercati; il campo `order_status` resta nel database
+solo come dato legacy non più usato.
 
 Con RLS attivo e nessuna policy, la tabella non è raggiungibile dal browser:
 viene letta e scritta solo dal server con la chiave service_role.

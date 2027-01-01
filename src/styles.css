@@ -748,6 +748,14 @@ textarea:focus {
   font-weight: 700;
 }
 
+.order-icons {
+  white-space: nowrap;
+}
+
+.order-icons .order-clock {
+  margin-left: 0.25rem;
+}
+
 .order-none {
   color: #6b7280;
 }
