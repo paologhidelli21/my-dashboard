@@ -530,6 +530,7 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
           <table className="market-table">
             <thead>
               <tr>
+                <th>Ordine</th>
                 {(
                   [
                     ['name', 'Strumento', ''],
@@ -553,7 +554,6 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                     </button>
                   </th>
                 ))}
-                <th className="num">Ordine</th>
                 <th aria-label="Rimuovi" />
               </tr>
             </thead>
@@ -563,6 +563,18 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                 const ind = indicators[item.symbol]
                 return (
                   <tr key={item.symbol}>
+                    {(() => {
+                      const orderStatus = tradeOrderStatus(trades, item.symbol)
+                      return (
+                        <td className="order-icons">
+                          {orderStatus.open && <span className="order-open">✓</span>}
+                          {orderStatus.limit && <span className="order-clock">🕐</span>}
+                          {!orderStatus.open && !orderStatus.limit && (
+                            <span className="order-none">—</span>
+                          )}
+                        </td>
+                      )
+                    })()}
                     <td>
                       <button
                         className="link-symbol"
@@ -625,18 +637,6 @@ export function Markets({ onSelectSymbol }: MarketsProps) {
                         ? `${ind.macd >= 0 ? '+' : '−'}${ind.histDays} gg`
                         : '—'}
                     </td>
-                    {(() => {
-                      const orderStatus = tradeOrderStatus(trades, item.symbol)
-                      return (
-                        <td className="num order-icons">
-                          {orderStatus.open && <span className="order-open">✓</span>}
-                          {orderStatus.limit && <span className="order-clock">🕐</span>}
-                          {!orderStatus.open && !orderStatus.limit && (
-                            <span className="order-none">—</span>
-                          )}
-                        </td>
-                      )
-                    })()}
                     <td className="num">
                       <button
                         className="link-remove"
